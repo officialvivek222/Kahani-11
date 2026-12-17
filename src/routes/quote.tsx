@@ -197,6 +197,7 @@ function Quote() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const submittingRef = useRef(false);
   const started = useRef(false);
   const stepStart = useRef<HTMLDivElement>(null);
   const shouldFocusHeading = useRef(false);
@@ -338,6 +339,8 @@ function Quote() {
     window.__lovableEvents?.track?.("project.add_on_chosen", { add_on_id: a.id, selected });
   };
   const sendInquiry = async () => {
+    if (submittingRef.current || busy || saved) return;
+    submittingRef.current = true;
     setBusy(true);
     setNotice("");
     try {
@@ -350,6 +353,7 @@ function Quote() {
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not save your request. Please try again.");
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };

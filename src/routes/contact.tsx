@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageHeader } from "@/components/site/PageHeader";
 import { FormField } from "@/components/site/FormField";
 import { formatWhatsAppDisplay, getStudioMapQuery, useStudio, waLink } from "@/config/studio";
@@ -62,6 +62,8 @@ function Contact() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [submitted, setSubmitted] = useState<Form | null>(null);
+  const submittingRef = useRef(false);
   const saveContact = submitContact;
   const set =
     (k: keyof Form) =>
@@ -70,24 +72,30 @@ function Contact() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || busy || ready) return;
     const r = contactInquirySchema.safeParse(f);
     if (!r.success) {
       setErrors(firstZodErrors(r.error));
       return;
     }
+    submittingRef.current = true;
     setErrors({});
     setFailure("");
     setBusy(true);
     try {
       await saveContact({ data: r.data });
+      setSubmitted(r.data);
+      setF({ name: "", phone: "", email: "", category: initialCategory, message: "" });
       setReady(true);
     } catch (e) {
       setFailure(e instanceof Error ? e.message : "Could not save your inquiry. Please try again.");
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };
-  const waMsg = `Hello ${studio.name}!\nName: ${f.name}\nPhone: ${f.phone}\nEmail: ${f.email}\nInterested in: ${f.category}\n\n${f.message}`;
+  const msgData = submitted ?? f;
+  const waMsg = `Hello ${studio.name}!\nName: ${msgData.name}\nPhone: ${msgData.phone}\nEmail: ${msgData.email}\nInterested in: ${msgData.category}\n\n${msgData.message}`;
 
   const info = [
     {
@@ -203,7 +211,7 @@ function Contact() {
                   Send on WhatsApp
                 </a>
                 <a
-                  href={`mailto:${studio.email}?subject=${encodeURIComponent("Inquiry from " + f.name)}&body=${encodeURIComponent(waMsg)}`}
+                  href={`mailto:${studio.email}?subject=${encodeURIComponent("Inquiry from " + msgData.name)}&body=${encodeURIComponent(waMsg)}`}
                   className={btn("outline", "px-5 py-2.5")}
                 >
                   Send by email

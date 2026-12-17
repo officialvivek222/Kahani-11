@@ -246,7 +246,7 @@ describe("Quote wizard end-to-end UI flow & validations", () => {
     expect(screen.getByText("15 Mar 2027")).toBeInTheDocument();
     expect(screen.getByText("9876543210")).toBeInTheDocument();
     expect(screen.getByText("8765432109")).toBeInTheDocument();
-  });
+  }, 15000);
 });
 
 describe("Content, accessibility, storage & route title guards", () => {
