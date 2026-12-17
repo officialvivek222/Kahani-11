@@ -1,10 +1,10 @@
 import { images } from "@/lib/images";
+import { getPackageIncludedAddOns, getPackageIncludedDays } from "@/lib/quote";
 import type {
   AddOn,
   Category,
   Inquiry,
   Package,
-  PackageGroup,
   PackageTier,
   PortfolioItem,
   Quotation,
@@ -346,17 +346,22 @@ const groupBase = {
   },
 };
 export const packages: Package[] = Object.entries(groupBase).flatMap(([g, data]) =>
-  tiers.map((t, i) => ({
-    id: `${g}-${t.tier}`.toLowerCase().replace(/\s+/g, "-"),
-    group: g,
-    tier: t.tier,
-    price: Math.round((data.base * t.mult) / 1000) * 1000,
-    description: t.desc,
-    features: data.f[i] ?? [],
-    active: true,
-    popular: t.tier === "Premium",
-    order: i + 1,
-  })),
+  tiers.map((t, i) => {
+    const id = `${g}-${t.tier}`.toLowerCase().replace(/\s+/g, "-");
+    return {
+      id,
+      group: g,
+      tier: t.tier,
+      price: Math.round((data.base * t.mult) / 1000) * 1000,
+      includedDays: getPackageIncludedDays({ id, group: g, tier: t.tier }),
+      includedAddOns: getPackageIncludedAddOns({ id, group: g, tier: t.tier }),
+      description: t.desc,
+      features: data.f[i] ?? [],
+      active: true,
+      popular: t.tier === "Premium",
+      order: i + 1,
+    };
+  }),
 );
 
 export const addOns: AddOn[] = [

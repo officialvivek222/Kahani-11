@@ -29,6 +29,8 @@ export interface Package {
   group: PackageGroup;
   tier: string;
   price: number;
+  includedDays?: number | undefined;
+  includedAddOns?: string[] | undefined;
   description: string;
   features: string[];
   active: boolean;
@@ -89,6 +91,7 @@ export interface Quotation {
   notes?: string;
   addOns?: string;
   durationDays?: number;
+  includedDays?: number | undefined;
   category?: string;
   packageTier?: string;
   basePrice?: number;

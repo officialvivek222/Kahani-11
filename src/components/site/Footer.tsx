@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useStudio } from "@/config/studio";
+import { getStudioMapQuery, useStudio } from "@/config/studio";
 import { useStudioContent } from "@/lib/studio-content";
 import { images } from "@/lib/images";
 import { navLinks } from "./Navbar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { getSafeUser, getStoredSessionState, supabase } from "@/integrations/supabase/studioClient";
+import { clearAdminCache } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "@tanstack/react-router";
 import { ThemeToggle } from "./ThemeToggle";
@@ -17,8 +18,9 @@ export function Footer() {
   const { data: user } = useQuery({
     queryKey: ["studio-session"],
     queryFn: async () => {
-      const { data } = await supabase.auth.getUser();
-      return data.user;
+      // Avoid triggering auth refresh requests from public pages when there is no active session
+      if (getStoredSessionState() !== "valid") return null;
+      return getSafeUser();
     },
   });
   return (
@@ -107,7 +109,7 @@ export function Footer() {
         <div>
           <p className="eyebrow text-taupe">Studio</p>
           <address className="mt-5 space-y-2.5 text-sm not-italic">
-            <p>{studio.address}</p>
+            <p>{getStudioMapQuery(studio)}</p>
             <p>
               <a href={`tel:${studio.phone.replace(/\s/g, "")}`} className="hover:text-paper">
                 {studio.phone}
@@ -143,7 +145,7 @@ export function Footer() {
               <ThemeToggle isTransparent className="size-8 text-paper/60 hover:text-paper" />
               {user ? (
                 <div className="flex items-center gap-4">
-                  <Link to="/admin" className="hover:text-paper">
+                  <Link to="/admin" rel="nofollow" className="hover:text-paper">
                     Studio dashboard
                   </Link>
                   <Button
@@ -151,6 +153,7 @@ export function Footer() {
                     className="text-xs"
                     onClick={async () => {
                       await client.cancelQueries();
+                      clearAdminCache(client);
                       client.clear();
                       await supabase.auth.signOut();
                       await navigate({ to: "/auth", replace: true });
@@ -160,7 +163,7 @@ export function Footer() {
                   </Button>
                 </div>
               ) : (
-                <Link to="/auth" className="hover:text-paper">
+                <Link to="/auth" rel="nofollow" className="hover:text-paper">
                   Studio login
                 </Link>
               )}

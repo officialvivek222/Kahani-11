@@ -8,12 +8,33 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+function normalizeIndianMobile(input: string): string {
+  const noSpaces = input.trim().replace(/\s+/g, "");
+  return noSpaces.replace(/^(?:\+91|91)(?=\d{10}$)/, "");
+}
+
 const contactInquirySchema = z.object({
-  name: z.string().trim().min(2, "Please enter your name").max(100),
-  phone: z.string().trim().regex(/^[+\d\s-]{8,16}$/, "Enter a valid phone number"),
-  email: z.string().trim().email("Enter a valid email").max(255),
-  category: z.string().min(1, "Choose a category"),
-  message: z.string().trim().min(5, "Tell us a little more").max(1000),
+  name: z
+    .string({ required_error: "Please enter your full name" })
+    .trim()
+    .min(2, "Please enter your full name")
+    .max(100, "Name must be 100 characters or less"),
+  phone: z
+    .string({ required_error: "Enter a valid 10-digit mobile number" })
+    .trim()
+    .transform(normalizeIndianMobile)
+    .refine((v) => /^[6-9]\d{9}$/.test(v), "Enter a valid 10-digit mobile number"),
+  email: z
+    .string({ required_error: "Enter a valid email address" })
+    .trim()
+    .email("Enter a valid email address")
+    .max(255, "Email must be 255 characters or less"),
+  category: z.string().min(1, "Choose a photography type"),
+  message: z
+    .string({ required_error: "Tell us a little more about your event" })
+    .trim()
+    .min(5, "Tell us a little more (at least 5 characters)")
+    .max(1000, "Message must be 1000 characters or less"),
 });
 
 serve(async (req) => {
@@ -29,16 +50,22 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const ip = req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const ip =
+      req.headers.get("cf-connecting-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
     if (ip !== "unknown") {
       const { data: allowed, error: rateError } = await supabase.rpc("allow_inquiry", {
         _key: `inquiry:${ip}`,
       });
       if (rateError || !allowed) {
-        return new Response(JSON.stringify({ error: "Too many inquiries. Please try again later." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: "Too many inquiries. Please try again later." }),
+          {
+            status: 429,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
     }
 
@@ -57,7 +84,8 @@ serve(async (req) => {
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const toEmail = Deno.env.get("STUDIO_NOTIFICATION_EMAIL") || "hello@kahanistudio.in";
-    const fromEmail = Deno.env.get("RESEND_FROM") || "Kahani Studio <notifications@kahanistudio.in>";
+    const fromEmail =
+      Deno.env.get("RESEND_FROM") || "Kahani Studio <notifications@kahanistudio.in>";
 
     if (resendKey) {
       const subject = `[Kahani Studio] New Inquiry from ${data.name} (${data.category})`;

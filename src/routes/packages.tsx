@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/site/PageHeader";
 import { PackageCard } from "@/components/site/PackageCard";
 import { CtaBand } from "@/components/site/CtaBand";
 import { useStudioContent } from "@/lib/studio-content";
-import { images } from "@/lib/images";
 import type { PackageGroup } from "@/types";
 import { cn } from "@/lib/utils";
 

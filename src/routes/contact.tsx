@@ -2,15 +2,16 @@ import type * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { useState } from "react";
-import { z } from "zod";
 import { PageHeader } from "@/components/site/PageHeader";
-import { formatWhatsAppDisplay, useStudio, waLink } from "@/config/studio";
+import { FormField } from "@/components/site/FormField";
+import { formatWhatsAppDisplay, getStudioMapQuery, useStudio, waLink } from "@/config/studio";
 import { useStudioContent } from "@/lib/studio-content";
 import { images } from "@/lib/images";
 import { btn, field } from "@/lib/ui";
 import { submitContact } from "@/lib/studio.functions";
 import { Button } from "@/components/ui/button";
-import { getMapSrc } from "@/lib/studio-schemas";
+import { contactInquirySchema, firstZodErrors, getMapSrc } from "@/lib/studio-schemas";
+import type { z } from "zod";
 
 export const Route = createFileRoute("/contact")({
   head: () => ({
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/contact")({
       { title: "Contact — Kahani Studio" },
       {
         name: "description",
-        content: "Call, WhatsApp, email or visit Kahani Studio in Mumbai to plan your shoot.",
+        content: "Call, WhatsApp, email or visit Kahani Studio to plan your shoot.",
       },
       { property: "og:title", content: "Contact Kahani Studio" },
       {
@@ -34,24 +35,15 @@ export const Route = createFileRoute("/contact")({
   component: Contact,
 });
 
-const schema = z.object({
-  name: z.string().trim().min(2, "Please enter your name").max(100),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[+\d\s-]{8,16}$/, "Enter a valid phone number"),
-  email: z.string().trim().email("Enter a valid email").max(255),
-  category: z.string().min(1, "Choose a category"),
-  message: z.string().trim().min(5, "Tell us a little more").max(1000),
-});
-type Form = z.infer<typeof schema>;
+type Form = z.input<typeof contactInquirySchema>;
 
 function Contact() {
   const studio = useStudio();
   const { categories } = useStudioContent();
+  const mapLocation = getStudioMapQuery(studio);
   const mapSrc =
     (studio.mapEmbed && getMapSrc(studio.mapEmbed)) ||
-    `https://maps.google.com/maps?q=${encodeURIComponent(studio.address)}&z=15&output=embed`;
+    `https://maps.google.com/maps?q=${encodeURIComponent(mapLocation)}&z=15&output=embed`;
   const [f, setF] = useState<Form>({ name: "", phone: "", email: "", category: "", message: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [ready, setReady] = useState(false);
@@ -65,9 +57,9 @@ function Contact() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = schema.safeParse(f);
+    const r = contactInquirySchema.safeParse(f);
     if (!r.success) {
-      setErrors(Object.fromEntries(r.error.issues.map((i) => [i.path[0], i.message])));
+      setErrors(firstZodErrors(r.error));
       return;
     }
     setErrors({});
@@ -98,7 +90,7 @@ function Contact() {
       href: waLink(undefined, studio.whatsapp),
     },
     { icon: Mail, label: "Email", value: studio.email, href: `mailto:${studio.email}` },
-    { icon: MapPin, label: "Studio", value: studio.address },
+    { icon: MapPin, label: "Studio", value: mapLocation },
   ];
   return (
     <>
@@ -110,42 +102,68 @@ function Contact() {
       <section className="container-x grid gap-16 pb-24 lg:grid-cols-12 lg:pb-32">
         <form onSubmit={submit} noValidate className="min-w-0 space-y-5 lg:col-span-7">
           <div className="grid gap-5 sm:grid-cols-2">
-            <F label="Full name" err={errors.name}>
-              <input className={field} value={f.name} onChange={set("name")} autoComplete="name" />
-            </F>
-            <F label="Phone" err={errors.phone}>
-              <input
-                type="tel"
-                inputMode="tel"
-                className={field}
-                value={f.phone}
-                onChange={set("phone")}
-                autoComplete="tel"
-              />
-            </F>
+            <FormField label="Full name" err={errors.name}>
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  className={field}
+                  value={f.name}
+                  maxLength={100}
+                  onChange={set("name")}
+                  autoComplete="name"
+                />
+              )}
+            </FormField>
+            <FormField label="Phone" err={errors.phone}>
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={16}
+                  className={field}
+                  value={f.phone}
+                  onChange={set("phone")}
+                  autoComplete="tel"
+                />
+              )}
+            </FormField>
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
-            <F label="Email" err={errors.email}>
-              <input
-                className={field}
-                value={f.email}
-                onChange={set("email")}
-                type="email"
-                autoComplete="email"
-              />
-            </F>
-            <F label="Photography type" err={errors.category}>
-              <select className={field} value={f.category} onChange={set("category")}>
-                <option value="">Select…</option>
-                {categories.map((c) => (
-                  <option key={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </F>
+            <FormField label="Email" err={errors.email}>
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  className={field}
+                  value={f.email}
+                  onChange={set("email")}
+                  type="email"
+                  autoComplete="email"
+                />
+              )}
+            </FormField>
+            <FormField label="Photography type" err={errors.category}>
+              {(a11y) => (
+                <select {...a11y} className={field} value={f.category} onChange={set("category")}>
+                  <option value="">Select…</option>
+                  {categories.map((c) => (
+                    <option key={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              )}
+            </FormField>
           </div>
-          <F label="Your message" err={errors.message}>
-            <textarea rows={6} className={field} value={f.message} onChange={set("message")} />
-          </F>
+          <FormField label="Your message" err={errors.message}>
+            {(a11y) => (
+              <textarea
+                {...a11y}
+                rows={6}
+                className={field}
+                value={f.message}
+                onChange={set("message")}
+              />
+            )}
+          </FormField>
           <Button className="min-h-12 w-full sm:w-auto" type="submit" disabled={busy || ready}>
             {busy ? "Saving…" : ready ? "Inquiry saved" : "Send inquiry"}
           </Button>
@@ -256,7 +274,7 @@ function Contact() {
         </div>
         <div className="mt-4 flex justify-end">
           <a
-            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(studio.address)}`}
+            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapLocation)}`}
             target="_blank"
             rel="noreferrer"
             className={btn(
@@ -270,23 +288,5 @@ function Contact() {
         </div>
       </section>
     </>
-  );
-}
-
-function F({
-  label,
-  err,
-  children,
-}: {
-  label: string;
-  err?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block">
-      <span className="eyebrow mb-2 block text-muted-foreground">{label}</span>
-      {children}
-      {err && <span className="mt-1 block text-xs text-destructive">{err}</span>}
-    </label>
   );
 }

@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { images } from "@/lib/images";
 import { studio } from "@/config/studio";
 
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/admin_/login")({
       { name: "description", content: "Sign in to the Kahani Studio dashboard." },
       { property: "og:title", content: "Studio Login — Kahani Studio" },
       { property: "og:description", content: "Sign in to the Kahani Studio dashboard." },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Login,
@@ -26,7 +27,7 @@ function Login() {
   return (
     <div className="grid min-h-screen bg-admin-bg lg:grid-cols-2">
       <div className="relative hidden lg:block">
-        <img
+        <StudioPicture
           src={images.bride}
           alt="Kahani Studio bridal portrait"
           className="absolute inset-0 h-full w-full object-cover"

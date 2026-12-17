@@ -1,10 +1,26 @@
 import { useContext, type ReactNode } from "react";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getPublicContent } from "./studio.functions";
 import { images, resolveImage } from "./images";
 import { StudioContentContext, type StudioContent } from "./studio-content-context";
 import type { Json } from "@/integrations/supabase/types";
-import { StudioDetailsContext, studioFromSettings } from "@/config/studio";
+import { studio, StudioDetailsContext, studioFromSettings } from "@/config/studio";
+import {
+  addOns as defaultAddOns,
+  categories as defaultCategories,
+  packages as defaultPackages,
+  portfolio as defaultPortfolio,
+  testimonials as defaultTestimonials,
+} from "@/data/mock";
+import { getPackageIncludedAddOns, getPackageIncludedDays } from "./quote";
+
+const defaultContent: StudioContent = {
+  categories: defaultCategories,
+  portfolio: defaultPortfolio,
+  packages: defaultPackages,
+  addOns: defaultAddOns,
+  testimonials: defaultTestimonials,
+};
 
 export type { StudioContent } from "./studio-content-context";
 export function decodeContent(rows: { kind: string; id: string; data: Json }[]): StudioContent {
@@ -19,6 +35,20 @@ export function decodeContent(rows: { kind: string; id: string; data: Json }[]):
     if (!(row.kind in result)) continue;
     const item: Record<string, unknown> = { ...(row.data as Record<string, unknown>), id: row.id };
     if (typeof item["image"] === "string") item["image"] = resolveImage(item["image"]);
+    if (row.kind === "packages") {
+      item["includedDays"] = getPackageIncludedDays(
+        item as {
+          id?: string;
+          tier?: string;
+          group?: string;
+          features?: string[];
+          includedDays?: number;
+        },
+      );
+      item["includedAddOns"] = getPackageIncludedAddOns(
+        item as { id?: string; tier?: string; group?: string; includedAddOns?: string[] },
+      );
+    }
     (result[row.kind as keyof StudioContent] as unknown[]).push(item);
   }
   result.categories.sort((a, b) => {
@@ -45,14 +75,14 @@ export const publicContentOptions = queryOptions({
   staleTime: 30000,
 });
 export function StudioContentProvider({ children }: { children: ReactNode }) {
-  const { data } = useSuspenseQuery(publicContentOptions);
+  const { data } = useQuery(publicContentOptions);
+  const settingsData = data?.find((r) => r.kind === "settings")?.data;
+  const details = settingsData ? studioFromSettings(settingsData) : studio;
+  const content = data ? decodeContent(data) : defaultContent;
+
   return (
-    <StudioDetailsContext.Provider
-      value={studioFromSettings(data.find((r) => r.kind === "settings")?.data)}
-    >
-      <StudioContentContext.Provider value={decodeContent(data)}>
-        {children}
-      </StudioContentContext.Provider>
+    <StudioDetailsContext.Provider value={details}>
+      <StudioContentContext.Provider value={content}>{children}</StudioContentContext.Provider>
     </StudioDetailsContext.Provider>
   );
 }

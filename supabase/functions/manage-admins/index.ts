@@ -111,9 +111,7 @@ serve(async (req) => {
         const { data: listData, error: listError } = await supabaseAdmin.auth.admin.listUsers();
         if (listError) throw listError;
 
-        const existing = listData.users.find(
-          (u) => u.email?.toLowerCase() === email.toLowerCase(),
-        );
+        const existing = listData.users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
 
         if (!existing) {
           throw createError;
@@ -164,10 +162,13 @@ serve(async (req) => {
       }
 
       if (userId === caller.id) {
-        return new Response(JSON.stringify({ error: "You cannot remove your own admin account." }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: "You cannot remove your own admin account." }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
 
       const { count, error: countError } = await supabaseAdmin

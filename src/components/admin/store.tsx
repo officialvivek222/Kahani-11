@@ -34,6 +34,9 @@ interface Store {
 const initialSettings = {
   name: studio.name as string,
   logoUrl: "",
+  city: studio.city as string,
+  foundedCity: studio.foundedCity as string,
+  foundedYear: studio.foundedYear as string | number,
   phone: studio.phone as string,
   whatsapp: studio.whatsapp as string,
   email: studio.email as string,
@@ -47,7 +50,7 @@ const Ctx = createContext<Store | null>(null);
 export const adminContentOptions = queryOptions({
   queryKey: ["studio-admin"],
   queryFn: () => getAdminContent(),
-  staleTime: 0,
+  staleTime: 60_000,
 });
 
 export function AdminStoreProvider({ children }: { children: ReactNode }) {
@@ -156,6 +159,8 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       addOns: addOnsText,
       addOnsList: addOns.map((a) => ({ name: a.name, price: a.price || 0 })),
       durationDays: (q["durationDays"] as number) || 1,
+      includedDays:
+        typeof q["includedDays"] === "number" ? (q["includedDays"] as number) : undefined,
       packageName: `${category} · ${packageTier}`,
       category,
       packageTier,

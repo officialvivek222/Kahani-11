@@ -14,6 +14,7 @@ export const Route = createFileRoute("/_authenticated/admin/testimonials")({
       { property: "og:description", content: "Manage testimonials for Kahani Studio." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Page,

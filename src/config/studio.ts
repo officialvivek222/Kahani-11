@@ -4,14 +4,23 @@ export const studio = {
   name: "KAHANI STUDIO",
   shortName: "Kahani",
   tagline: "Every Picture Has a Story.",
+  // TODO: Confirm studio founding city with client
+  foundedCity: "" as string,
+  // TODO: Confirm studio founding year with client
+  foundedYear: "" as string | number,
+  // TODO: Confirm studio city with client (legacy copy said Mumbai; Supabase settings use Bhadgaon)
+  city: "Bhadgaon",
   phone: "+91 86004 54430",
   whatsapp: "918600454430", // international format, digits only — used for wa.me links
+  // TODO: Confirm official studio email with client (currently personal Gmail)
   email: "sangketpatil372@gmail.com",
-  address: "2nd Floor, 14 Linking Road, Bandra West, Mumbai 400050",
+  // TODO: Confirm full studio street address with client (when empty, map & directions fall back to city)
+  address: "",
   hours: "Mon – Sat, 10am – 7pm",
   social: {
-    instagram: "https://www.instagram.com/kahani_photography_?bqrl=Mno1OWY1eDRmMXZw",
-    youtube: "https://youtube.com/@newbhagvabandbhadagaon?si=MBh8smlpTfyMOxUN",
+    instagram: "https://www.instagram.com/kahani_photography_/",
+    // TODO: Confirm correct YouTube channel with client
+    youtube: "https://youtube.com/@newbhagvabandbhadagaon",
     facebook: "",
   },
   instagramHandle: "@kahani_photography_",
@@ -22,6 +31,9 @@ export type StudioDetails = {
   name: string;
   shortName: string;
   tagline: string;
+  city: string;
+  foundedCity: string;
+  foundedYear: number | string;
   phone: string;
   whatsapp: string;
   email: string;
@@ -32,23 +44,55 @@ export type StudioDetails = {
   currency: string;
   mapEmbed?: string;
 };
+
+const TRACKING_PARAMS = new Set(["si", "bqrl", "fbclid", "igshid", "igsh"]);
+
+export function cleanSocialUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed);
+    for (const key of [...u.searchParams.keys()]) {
+      if (key.startsWith("utm_") || TRACKING_PARAMS.has(key)) {
+        u.searchParams.delete(key);
+      }
+    }
+    return u.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+export function getStudioMapQuery(s: Pick<StudioDetails, "address" | "city">): string {
+  return s.address.trim() || s.city.trim() || studio.city;
+}
+
 export const StudioDetailsContext = createContext<StudioDetails>(studio);
 export const useStudio = () => useContext(StudioDetailsContext);
 export function studioFromSettings(value: unknown): StudioDetails {
-  const s = (value ?? {}) as Record<string, string>;
+  const s = (value ?? {}) as Record<string, string | number | undefined>;
+  const str = (k: string) => (typeof s[k] === "string" ? (s[k] as string) : undefined);
+  const rawFoundedYear = s["foundedYear"];
+  const foundedYear =
+    rawFoundedYear !== undefined && rawFoundedYear !== null && String(rawFoundedYear).trim() !== ""
+      ? String(rawFoundedYear).trim()
+      : studio.foundedYear;
   return {
     ...studio,
-    name: s["name"] ?? studio.name,
-    phone: s["phone"] ?? studio.phone,
-    whatsapp: s["whatsapp"] ?? studio.whatsapp,
-    email: s["email"] ?? studio.email,
-    address: s["address"] ?? studio.address,
+    name: str("name") ?? studio.name,
+    city: str("city")?.trim() || studio.city,
+    foundedCity: str("foundedCity")?.trim() ?? studio.foundedCity,
+    foundedYear,
+    phone: str("phone") ?? studio.phone,
+    whatsapp: str("whatsapp") ?? studio.whatsapp,
+    email: str("email") ?? studio.email,
+    address: str("address")?.trim() ?? studio.address,
     social: {
-      instagram: s["instagram"] ?? studio.social.instagram,
-      youtube: s["youtube"] ?? studio.social.youtube,
-      facebook: s["facebook"] ?? "",
+      instagram: cleanSocialUrl(str("instagram") ?? studio.social.instagram),
+      youtube: cleanSocialUrl(str("youtube") ?? studio.social.youtube),
+      facebook: cleanSocialUrl(str("facebook") ?? ""),
     },
-    mapEmbed: s["mapEmbed"] ?? "",
+    mapEmbed: str("mapEmbed") ?? "",
   };
 }
 

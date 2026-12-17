@@ -19,18 +19,38 @@ import {
 import { useState } from "react";
 import { AdminStoreProvider, adminContentOptions } from "@/components/admin/store";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/studioClient";
+import { clearAdminCache } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
 import { studio } from "@/config/studio";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
 
-function LoadingScreen() {
+function AdminSkeleton() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background text-foreground">
-      <div className="flex flex-col items-center gap-4">
-        <span className="font-display text-2xl tracking-[0.2em]">KAHANI STUDIO</span>
-        <div className="size-6 animate-spin rounded-full border-2 border-bronze border-t-transparent" />
+    <div className="min-h-screen bg-admin-bg font-sans text-foreground">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 bg-sidebar px-6 py-5 lg:block">
+        <span className="font-display text-lg tracking-[0.2em] text-paper">{studio.name}</span>
+        <div className="mt-8 space-y-2.5">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-8 w-full animate-pulse rounded-sm bg-sidebar-accent/50" />
+          ))}
+        </div>
+      </aside>
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card px-4 lg:px-8">
+          <div className="h-4 w-32 animate-pulse rounded-sm bg-muted" />
+          <div className="h-8 w-28 animate-pulse rounded-full bg-muted" />
+        </header>
+        <div className="mx-auto max-w-[1280px] space-y-6 p-4 lg:p-8">
+          <div className="h-8 w-48 animate-pulse rounded-sm bg-muted" />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-28 animate-pulse rounded-sm border border-border bg-card" />
+            ))}
+          </div>
+          <div className="h-64 animate-pulse rounded-sm border border-border bg-card" />
+        </div>
       </div>
     </div>
   );
@@ -39,7 +59,7 @@ function LoadingScreen() {
 export const Route = createFileRoute("/_authenticated/admin")({
   loader: ({ context }) => context.queryClient.ensureQueryData(adminContentOptions),
   errorComponent: AccessRequired,
-  pendingComponent: LoadingScreen,
+  pendingComponent: AdminSkeleton,
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -48,7 +68,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { name: "description", content: "Kahani Studio management dashboard." },
       { property: "og:title", content: "Studio Admin — Kahani Studio" },
       { property: "og:description", content: "Kahani Studio management dashboard." },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: AdminLayout,
@@ -64,6 +84,7 @@ function AccessRequired() {
         className="mt-6"
         onClick={async () => {
           await client.cancelQueries();
+          clearAdminCache(client);
           client.clear();
           await supabase.auth.signOut();
           await navigate({ to: "/auth", replace: true });
@@ -118,6 +139,7 @@ function AdminLayout() {
   const navigate = useNavigate();
   async function signOut() {
     await client.cancelQueries();
+    clearAdminCache(client);
     client.clear();
     await supabase.auth.signOut();
     await navigate({ to: "/auth", replace: true });
@@ -148,7 +170,7 @@ function AdminLayout() {
       </nav>
       <div className="border-t border-sidebar-border px-6 py-3 text-xs text-muted-foreground">
         <a
-          href="https://wa.me/91XXXXXXXXXX?text=Hi%20Rootmile%2C%20I%20need%20help%20with%20the%20Kahani%20Studio%20website"
+          href="https://wa.me/919673454452?text=Hi%20Rootmile%2C%20I%20need%20help%20with%20the%20Kahani%20Studio%20website"
           target="_blank"
           rel="noopener"
           className="hover:text-sidebar-foreground hover:underline"

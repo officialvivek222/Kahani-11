@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { publicSupabase, supabase } from "@/integrations/supabase/studioClient";
 import {
   contentSchemas,
   settingsSchema,
@@ -11,7 +11,7 @@ import type { Json } from "@/integrations/supabase/types";
 
 export async function getPublicContent() {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { data, error } = await supabase
+    const { data, error } = await publicSupabase
       .from("studio_content")
       .select("kind,id,data")
       .order("created_at")
@@ -28,15 +28,11 @@ export async function getAdminContent() {
   if (!userId) throw new Error("Studio administrator access required");
 
   const [roleResp, content, contacts, quotes, profile] = await Promise.all([
-    (supabase.rpc as any)("has_role", {
+    supabase.rpc("has_role", {
       _user_id: userId,
       _role: "admin",
     }),
-    supabase
-      .from("studio_content")
-      .select("kind,id,data")
-      .order("created_at")
-      .order("id"),
+    supabase.from("studio_content").select("kind,id,data").order("created_at").order("id"),
     supabase.from("contact_submissions").select("*").order("created_at", { ascending: false }),
     supabase.from("quote_submissions").select("*").order("created_at", { ascending: false }),
     supabase.from("profiles").select("*").eq("id", userId).single(),
@@ -72,7 +68,7 @@ export async function saveAdminContent(input: {
   const userId = userResp?.user?.id;
   if (!userId) throw new Error("Studio administrator access required");
 
-  const { data: allowed } = await (supabase.rpc as any)("has_role", {
+  const { data: allowed } = await supabase.rpc("has_role", {
     _user_id: userId,
     _role: "admin",
   });
@@ -94,9 +90,9 @@ export async function saveAdminContent(input: {
       const rawStatus = incoming["status"];
       const normalizedStatus =
         typeof rawStatus === "string"
-          ? quotationStatuses.options.find(
+          ? (quotationStatuses.options.find(
               (s) => s.toLowerCase() === rawStatus.trim().toLowerCase(),
-            ) ?? rawStatus
+            ) ?? rawStatus)
           : rawStatus;
       const status = quotationStatuses.parse(normalizedStatus);
       const updatedData: Record<string, unknown> = {
@@ -130,9 +126,9 @@ export async function saveAdminContent(input: {
       const rawStatus = incoming["status"];
       const normalizedStatus =
         typeof rawStatus === "string"
-          ? inquiryStatuses.options.find(
+          ? (inquiryStatuses.options.find(
               (s) => s.toLowerCase() === rawStatus.trim().toLowerCase(),
-            ) ?? rawStatus
+            ) ?? rawStatus)
           : rawStatus;
       const status = inquiryStatuses.parse(normalizedStatus);
       const updatedData = { ...prevData, ...incoming, status };
@@ -161,7 +157,7 @@ export async function saveAdminContent(input: {
 
 export async function submitContact(args: { data: unknown }) {
   const parsed = contactInquirySchema.parse(args.data);
-  const { data, error } = await supabase.functions.invoke("submit-contact", {
+  const { data, error } = await publicSupabase.functions.invoke("submit-contact", {
     body: parsed,
   });
   if (error) {
@@ -172,7 +168,7 @@ export async function submitContact(args: { data: unknown }) {
 
 export async function submitQuote(args: { data: unknown }) {
   const parsed = quoteInquirySchema.parse(args.data);
-  const { data, error } = await supabase.functions.invoke("submit-quote", {
+  const { data, error } = await publicSupabase.functions.invoke("submit-quote", {
     body: parsed,
   });
   if (error) {

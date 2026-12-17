@@ -3,7 +3,9 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PortfolioFilter, PortfolioItem } from "@/types";
 import { cn } from "@/lib/utils";
+import { getImageInfo } from "@/lib/images";
 import { Button } from "@/components/ui/button";
+import { StudioPicture } from "./StudioPicture";
 
 const filters: ("All" | PortfolioFilter)[] = [
   "All",
@@ -92,7 +94,7 @@ export function Gallery({ items }: { items: PortfolioItem[] }) {
               className="img-zoom group mb-5 block w-full break-inside-avoid text-left"
             >
               <div className="overflow-hidden">
-                <img
+                <StudioPicture
                   src={item.image}
                   alt={`${item.title} — ${item.category}`}
                   loading="lazy"
@@ -148,15 +150,25 @@ export function Gallery({ items }: { items: PortfolioItem[] }) {
               >
                 <ChevronLeft size={32} />
               </button>
-              <motion.img
-                key={current.id}
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.4 }}
-                src={current.image}
-                alt={current.title}
-                className="max-h-[78vh] max-w-full object-contain"
-              />
+              {(() => {
+                const info = getImageInfo(current.image);
+                return (
+                  <picture className="contents">
+                    {info.webp && <source srcSet={info.webp} type="image/webp" />}
+                    <motion.img
+                      key={current.id}
+                      initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.4 }}
+                      src={info.fallback}
+                      alt={current.title}
+                      width={info.width}
+                      height={info.height}
+                      className="max-h-[78vh] max-w-full object-contain"
+                    />
+                  </picture>
+                );
+              })()}
               <button
                 aria-label="Next image"
                 onClick={() => step(1)}

@@ -4,21 +4,31 @@ import { Check, ChevronLeft, MessageCircle, Mail } from "lucide-react";
 import type * as React from "react";
 import { useMemo, useRef, useState } from "react";
 import { submitQuote } from "@/lib/studio.functions";
-import { quoteInquirySchema } from "@/lib/studio-schemas";
+import {
+  durationDaysSchema,
+  eventDateSchema,
+  firstZodErrors,
+  indianMobileSchema,
+  quoteInquirySchema,
+  todayIsoDate,
+} from "@/lib/studio-schemas";
+import { FormField } from "@/components/site/FormField";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { Button } from "@/components/ui/button";
 import { z } from "zod";
 import { formatINR, useStudio, waLink } from "@/config/studio";
 import { useStudioContent } from "@/lib/studio-content";
-import { images } from "@/lib/images";
 import {
   buildWhatsAppMessage,
   calculateQuote,
   CUSTOM_BASE,
+  getPackageIncludedAddOns,
+  getPackageIncludedDays,
   groupFor,
   type QuoteInput,
 } from "@/lib/quote";
 import { btn, field } from "@/lib/ui";
-import { cn } from "@/lib/utils";
+import { cn, formatEventDate } from "@/lib/utils";
 
 export const Route = createFileRoute("/quote")({
   validateSearch: (
@@ -57,36 +67,43 @@ export const Route = createFileRoute("/quote")({
 const steps = ["Category", "Package", "Add-ons", "Event", "Your details", "Summary"];
 
 const eventSchema = z.object({
-  eventDate: z
-    .string()
-    .min(1, "Choose a date")
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter date as YYYY-MM-DD")
-    .refine((d) => d >= new Date().toISOString().slice(0, 10), {
-      message: "Event date cannot be in the past",
-    }),
-  location: z.string().trim().min(2, "Enter a location").max(120),
-  durationDays: z.number().int().min(1).max(10),
+  eventDate: eventDateSchema,
+  location: z
+    .string({
+      required_error: "Enter event location / venue",
+      invalid_type_error: "Enter event location / venue",
+    })
+    .trim()
+    .min(2, "Enter event location / venue")
+    .max(120, "Location must be 120 characters or less"),
+  durationDays: durationDaysSchema,
 });
 const contactSchema = z.object({
-  name: z.string().trim().min(2, "Enter your full name").max(100),
-  mobile: z
-    .string()
+  name: z
+    .string({
+      required_error: "Please enter your full name",
+      invalid_type_error: "Please enter your full name",
+    })
     .trim()
-    .regex(/^[+\d\s-]{8,16}$/, "Enter a valid mobile number"),
-  whatsapp: z
-    .string()
+    .min(2, "Please enter your full name")
+    .max(100, "Name must be 100 characters or less"),
+  mobile: indianMobileSchema,
+  whatsapp: indianMobileSchema,
+  email: z
+    .string({
+      required_error: "Enter a valid email address",
+      invalid_type_error: "Enter a valid email address",
+    })
     .trim()
-    .regex(/^[+\d\s-]{8,16}$/, "Enter a valid WhatsApp number"),
-  email: z.string().trim().email("Enter a valid email").max(255),
+    .email("Enter a valid email address")
+    .max(255, "Email must be 255 characters or less"),
 });
 
 function Quote() {
   const studio = useStudio();
   const { addOns, categories, packages } = useStudioContent();
   const search = Route.useSearch();
-  const pkgFromUrl = search.package
-    ? packages.find((p) => p.id === search.package)
-    : undefined;
+  const pkgFromUrl = search.package ? packages.find((p) => p.id === search.package) : undefined;
 
   const pkgGroupMatchesCat = pkgFromUrl
     ? categories.some(
@@ -142,14 +159,18 @@ function Quote() {
       ? "Custom"
       : "";
 
+  const initialIncludedDays = initialTier === "Custom" ? 1 : getPackageIncludedDays(initialPkg);
+
   const [step, setStep] = useState(initialCat ? 1 : 0);
+  const [durationRaw, setDurationRaw] = useState<string>(String(initialIncludedDays));
   const [q, setQ] = useState<QuoteInput>({
     category: initialCat,
     packageId: initialPkg?.id,
     packageTier: initialTier,
     packagePrice: initialPkg?.price ?? 0,
+    includedDays: initialIncludedDays,
     addOns: [],
-    durationDays: 1,
+    durationDays: initialIncludedDays,
     eventDate: "",
     location: "",
     notes: "",
@@ -178,6 +199,7 @@ function Quote() {
   const [saved, setSaved] = useState(false);
   const started = useRef(false);
   const stepStart = useRef<HTMLDivElement>(null);
+  const shouldFocusHeading = useRef(false);
   const reducedMotion = useReducedMotion();
   const saveQuote = submitQuote;
 
@@ -208,41 +230,55 @@ function Quote() {
     );
     if (matched.length > 0) {
       const all = [...new Set([...matched, ...customPkgs])];
-      return all.sort(
-        (a, b) => (a.order ?? 0) - (b.order ?? 0) || a.price - b.price,
-      );
+      return all.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.price - b.price);
     }
     const std = groupFor(q.category);
     matched = active.filter((p) => p.group === std);
     if (matched.length > 0) {
       const all = [...new Set([...matched, ...customPkgs])];
-      return all.sort(
-        (a, b) => (a.order ?? 0) - (b.order ?? 0) || a.price - b.price,
-      );
+      return all.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.price - b.price);
     }
     matched = active.filter((p) => p.group === "Other Services");
     const all = [...new Set([...matched, ...customPkgs])];
-    return all.sort(
-      (a, b) => (a.order ?? 0) - (b.order ?? 0) || a.price - b.price,
-    );
+    return all.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.price - b.price);
   }, [packages, q.category]);
 
   const selectedPkg = q.packageId
-    ? groupPkgs.find((p) => p.id === q.packageId) ?? packages.find((p) => p.id === q.packageId)
+    ? (groupPkgs.find((p) => p.id === q.packageId) ?? packages.find((p) => p.id === q.packageId))
     : groupPkgs.find((p) => p.tier.toLowerCase() === q.packageTier.toLowerCase());
 
   const priceOf = (tier: string) =>
-    tier === "Custom" ? 0 : (selectedPkg?.price ?? groupPkgs.find((p) => p.tier === tier)?.price ?? 0);
+    tier === "Custom"
+      ? 0
+      : (selectedPkg?.price ?? groupPkgs.find((p) => p.tier === tier)?.price ?? 0);
 
-  const full = {
+  const includedDays = q.packageTier === "Custom" ? 1 : getPackageIncludedDays(selectedPkg);
+
+  const includedAddOnSet = useMemo(
+    () => new Set(q.packageTier === "Custom" ? [] : getPackageIncludedAddOns(selectedPkg)),
+    [q.packageTier, selectedPkg],
+  );
+
+  const effectiveAddOns = useMemo(
+    () =>
+      q.addOns.filter((selected) => {
+        const catalogItem = addOns.find((a) => a.name === selected.name);
+        return catalogItem ? !includedAddOnSet.has(catalogItem.id) : true;
+      }),
+    [q.addOns, addOns, includedAddOnSet],
+  );
+
+  const full: QuoteInput = {
     ...q,
     packageId: selectedPkg?.id ?? q.packageId,
     packagePrice: selectedPkg?.price ?? priceOf(q.packageTier),
+    includedDays,
+    addOns: effectiveAddOns,
   };
   const calc = useMemo(
     () => calculateQuote(full),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [full.packageTier, full.packagePrice, full.addOns, full.durationDays],
+    [full.packageTier, full.packagePrice, full.includedDays, full.addOns, full.durationDays],
   );
 
   const up = <K extends keyof QuoteInput>(k: K, v: QuoteInput[K]) => {
@@ -260,33 +296,44 @@ function Quote() {
     if (step === 0 && !q.category) return setErrors({ step: "Please choose a category." });
     if (step === 1 && !q.packageTier) return setErrors({ step: "Please choose a package." });
     if (step === 3) {
+      if (!durationRaw.trim()) {
+        const r = eventSchema.safeParse({ ...q, durationDays: Number.NaN });
+        if (!r.success) {
+          return setErrors(firstZodErrors(r.error));
+        }
+      }
       const r = eventSchema.safeParse(q);
-      if (!r.success)
-        return setErrors(
-          Object.fromEntries(r.error.issues.map((i) => [String(i.path[0]), i.message])),
-        );
+      if (!r.success) return setErrors(firstZodErrors(r.error));
+      setQ((prev) => ({
+        ...prev,
+        eventDate: r.data.eventDate,
+        location: r.data.location,
+        durationDays: r.data.durationDays,
+      }));
     }
     if (step === 4) {
       const r = contactSchema.safeParse(q);
-      if (!r.success)
-        return setErrors(
-          Object.fromEntries(r.error.issues.map((i) => [String(i.path[0]), i.message])),
-        );
+      if (!r.success) return setErrors(firstZodErrors(r.error));
+      setQ((prev) => ({
+        ...prev,
+        name: r.data.name,
+        mobile: r.data.mobile,
+        whatsapp: r.data.whatsapp,
+        email: r.data.email,
+      }));
     }
     startQuote();
+    shouldFocusHeading.current = true;
     setStep((s) => Math.min(s + 1, steps.length - 1));
-    stepStart.current?.scrollIntoView({
-      block: "start",
-      behavior: reducedMotion ? "auto" : "smooth",
-    });
   };
   const toggleAddOn = (a: { id: string; name: string; price: number }) => {
-    const selected = !q.addOns.some((x) => x.name === a.name);
+    if (includedAddOnSet.has(a.id)) return;
+    const selected = !effectiveAddOns.some((x) => x.name === a.name);
     up(
       "addOns",
       selected
-        ? [...q.addOns, { name: a.name, price: a.price }]
-        : q.addOns.filter((x) => x.name !== a.name),
+        ? [...effectiveAddOns, { name: a.name, price: a.price }]
+        : effectiveAddOns.filter((x) => x.name !== a.name),
     );
     window.__lovableEvents?.track?.("project.add_on_chosen", { add_on_id: a.id, selected });
   };
@@ -298,7 +345,7 @@ function Quote() {
       const result = await saveQuote({ data });
       setSaved(true);
       setNotice(
-        `Your quotation request is saved. Reference: ${result.id.slice(0, 8)}. Estimated total: ${formatINR(result.estimate)}.`,
+        `Your quotation request is saved for ${formatEventDate(data.eventDate)}. Reference: ${result.id.slice(0, 8)}. Estimated total: ${formatINR(result.estimate)}.`,
       );
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not save your request. Please try again.");
@@ -343,13 +390,29 @@ function Quote() {
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
+              variants={{
+                enter: { opacity: 1 },
+                exit: { opacity: 0 },
+              }}
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              animate="enter"
+              exit="exit"
               transition={{ duration: reducedMotion ? 0 : 0.2 }}
+              onAnimationComplete={(definition) => {
+                if (definition === "enter" && shouldFocusHeading.current) {
+                  shouldFocusHeading.current = false;
+                  stepStart.current?.scrollIntoView({
+                    block: "start",
+                    behavior: reducedMotion ? "auto" : "smooth",
+                  });
+                  const heading =
+                    stepStart.current?.querySelector<HTMLHeadingElement>("h2[tabindex='-1']");
+                  heading?.focus({ preventScroll: true });
+                }
+              }}
             >
               {step === 0 && (
-                <Step title="What are we photographing?">
+                <Step title="What are we photographing?" focusHeadingRef={shouldFocusHeading}>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {categories
                       .filter((c) => c.active)
@@ -360,9 +423,18 @@ function Quote() {
                           key={c.id}
                           onClick={() => {
                             startQuote();
-                            up("category", c.name);
-                            up("packageId", undefined);
-                            up("packageTier", "");
+                            setSaved(false);
+                            setNotice("");
+                            setDurationRaw("1");
+                            setQ((prev) => ({
+                              ...prev,
+                              category: c.name,
+                              packageId: undefined,
+                              packageTier: "",
+                              packagePrice: 0,
+                              includedDays: 1,
+                              durationDays: 1,
+                            }));
                           }}
                           className={cn(
                             "group relative aspect-[4/5] h-auto min-w-0 whitespace-normal rounded-none p-0 overflow-hidden text-left",
@@ -370,7 +442,7 @@ function Quote() {
                               "ring-2 ring-bronze ring-offset-2 ring-offset-background",
                           )}
                         >
-                          <img
+                          <StudioPicture
                             src={c.image}
                             alt={c.name}
                             loading="lazy"
@@ -392,7 +464,7 @@ function Quote() {
                 </Step>
               )}
               {step === 1 && (
-                <Step title="Choose a package">
+                <Step title="Choose a package" focusHeadingRef={shouldFocusHeading}>
                   <div className="grid gap-4 sm:grid-cols-2">
                     {groupPkgs.map((p) => {
                       const isSelected =
@@ -405,9 +477,23 @@ function Quote() {
                           key={p.id}
                           onClick={() => {
                             startQuote();
-                            up("packageId", p.id);
-                            up("packageTier", p.tier);
-                            up("packagePrice", p.price);
+                            const nextIncludedDays = getPackageIncludedDays(p);
+                            const nextIncludedSet = new Set(getPackageIncludedAddOns(p));
+                            setSaved(false);
+                            setNotice("");
+                            setDurationRaw(String(nextIncludedDays));
+                            setQ((prev) => ({
+                              ...prev,
+                              packageId: p.id,
+                              packageTier: p.tier,
+                              packagePrice: p.price,
+                              includedDays: nextIncludedDays,
+                              durationDays: nextIncludedDays,
+                              addOns: prev.addOns.filter((selected) => {
+                                const catalogItem = addOns.find((a) => a.name === selected.name);
+                                return catalogItem ? !nextIncludedSet.has(catalogItem.id) : true;
+                              }),
+                            }));
                             window.__lovableEvents?.track?.("project.package_selected", {
                               package_id: p.id,
                               tier: p.tier,
@@ -438,9 +524,17 @@ function Quote() {
                       aria-pressed={q.packageTier === "Custom"}
                       onClick={() => {
                         startQuote();
-                        up("packageId", undefined);
-                        up("packageTier", "Custom");
-                        up("packagePrice", 0);
+                        setSaved(false);
+                        setNotice("");
+                        setDurationRaw("1");
+                        setQ((prev) => ({
+                          ...prev,
+                          packageId: undefined,
+                          packageTier: "Custom",
+                          packagePrice: 0,
+                          includedDays: 1,
+                          durationDays: 1,
+                        }));
                         window.__lovableEvents?.track?.("project.package_selected", {
                           tier: "Custom",
                           group: groupFor(q.category),
@@ -466,31 +560,49 @@ function Quote() {
                 </Step>
               )}
               {step === 2 && (
-                <Step title="Anything extra?" hint="Optional — choose as many as you like.">
+                <Step
+                  title="Anything extra?"
+                  hint="Optional — choose as many as you like."
+                  focusHeadingRef={shouldFocusHeading}
+                >
                   <div className="divide-y divide-border border-y border-border">
                     {addOns
                       .filter((a) => a.active)
                       .map((a) => {
-                        const on = q.addOns.some((x) => x.name === a.name);
+                        const isIncluded = includedAddOnSet.has(a.id);
+                        const on = !isIncluded && effectiveAddOns.some((x) => x.name === a.name);
+                        const addOnId = `quote-addon-${a.id}`;
                         return (
                           <label
                             key={a.id}
-                            className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+                            htmlFor={addOnId}
+                            className={cn(
+                              "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-5 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
+                              isIncluded ? "cursor-default opacity-75" : "cursor-pointer",
+                            )}
                           >
                             <input
-                              aria-label={a.name}
+                              id={addOnId}
+                              aria-label={isIncluded ? `${a.name} (Included in package)` : a.name}
                               type="checkbox"
-                              checked={on}
+                              checked={isIncluded || on}
+                              disabled={isIncluded}
                               onChange={() => toggleAddOn(a)}
-                              className="size-5 shrink-0 accent-bronze"
+                              className="size-5 shrink-0 accent-bronze disabled:cursor-not-allowed"
                             />
                             <span className="min-w-0">
                               <span className="block">{a.name}</span>
                               <span className="text-sm text-muted-foreground">{a.description}</span>
                             </span>
-                            <span className="col-start-2 font-display text-[20px] sm:col-start-3">
-                              + {formatINR(a.price)}
-                            </span>
+                            {isIncluded ? (
+                              <span className="col-start-2 inline-flex w-fit items-center border border-bronze/40 bg-bronze/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-[0.14em] text-bronze sm:col-start-3">
+                                Included
+                              </span>
+                            ) : (
+                              <span className="col-start-2 font-display text-[20px] sm:col-start-3">
+                                + {formatINR(a.price)}
+                              </span>
+                            )}
                           </label>
                         );
                       })}
@@ -498,76 +610,111 @@ function Quote() {
                 </Step>
               )}
               {step === 3 && (
-                <Step title="Tell us about the event">
+                <Step title="Tell us about the event" focusHeadingRef={shouldFocusHeading}>
                   <div className="grid gap-5 sm:grid-cols-2">
-                    <Fd label="Event date" err={errors.eventDate}>
-                      <input
-                        type="date"
-                        min={new Date().toISOString().slice(0, 10)}
-                        className={field}
-                        value={q.eventDate}
-                        onChange={(e) => up("eventDate", e.target.value)}
-                      />
-                    </Fd>
-                    <Fd label="Duration (days)" err={errors.durationDays}>
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        className={field}
-                        value={q.durationDays}
-                        onChange={(e) => up("durationDays", Number(e.target.value))}
-                      />
-                    </Fd>
+                    <FormField label="Event date" err={errors.eventDate}>
+                      {(a11y) => (
+                        <input
+                          {...a11y}
+                          type="date"
+                          min={todayIsoDate()}
+                          className={field}
+                          value={q.eventDate}
+                          onChange={(e) => up("eventDate", e.target.value)}
+                        />
+                      )}
+                    </FormField>
+                    <FormField
+                      label="Duration (days)"
+                      err={errors.durationDays}
+                      hint={`Includes ${includedDays} ${includedDays === 1 ? "day" : "days"}. Extra days are charged separately.`}
+                    >
+                      {(a11y) => (
+                        <input
+                          {...a11y}
+                          type="number"
+                          min={1}
+                          max={10}
+                          className={field}
+                          value={durationRaw}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setDurationRaw(raw);
+                            up("durationDays", raw.trim() === "" ? Number.NaN : Number(raw));
+                          }}
+                        />
+                      )}
+                    </FormField>
                   </div>
-                  <Fd label="Location / venue" err={errors.location}>
-                    <input
-                      className={field}
-                      value={q.location}
-                      onChange={(e) => up("location", e.target.value)}
-                      placeholder="e.g. Taj Lake Palace, Udaipur"
-                    />
-                  </Fd>
-                  <Fd label="Additional notes">
-                    <textarea
-                      rows={4}
-                      className={field}
-                      value={q.notes}
-                      maxLength={1000}
-                      onChange={(e) => up("notes", e.target.value)}
-                      placeholder="Guest count, rituals, special requests…"
-                    />
-                  </Fd>
+                  <FormField label="Location / venue" err={errors.location}>
+                    {(a11y) => (
+                      <input
+                        {...a11y}
+                        className={field}
+                        value={q.location}
+                        onChange={(e) => up("location", e.target.value)}
+                        placeholder="e.g. Taj Lake Palace, Udaipur"
+                      />
+                    )}
+                  </FormField>
+                  <FormField label="Additional notes">
+                    {(a11y) => (
+                      <textarea
+                        {...a11y}
+                        rows={4}
+                        className={field}
+                        value={q.notes}
+                        maxLength={1000}
+                        onChange={(e) => up("notes", e.target.value)}
+                        placeholder="Guest count, rituals, special requests…"
+                      />
+                    )}
+                  </FormField>
                 </Step>
               )}
               {step === 4 && (
-                <Step title="How can we reach you?">
-                  <Fd label="Full name" err={errors.name}>
-                    <input
-                      className={field}
-                      value={q.name}
-                      onChange={(e) => up("name", e.target.value)}
-                      autoComplete="name"
-                    />
-                  </Fd>
+                <Step title="How can we reach you?" focusHeadingRef={shouldFocusHeading}>
+                  <FormField label="Full name" err={errors.name}>
+                    {(a11y) => (
+                      <input
+                        {...a11y}
+                        className={field}
+                        value={q.name}
+                        maxLength={100}
+                        onChange={(e) => up("name", e.target.value)}
+                        autoComplete="name"
+                      />
+                    )}
+                  </FormField>
                   <div className="grid gap-5 sm:grid-cols-2">
-                    <Fd label="Mobile number" err={errors.mobile}>
-                      <input
-                        className={field}
-                        inputMode="tel"
-                        value={q.mobile}
-                        onChange={(e) => up("mobile", e.target.value)}
-                        autoComplete="tel"
-                      />
-                    </Fd>
-                    <Fd label="WhatsApp number" err={errors.whatsapp}>
-                      <input
-                        className={field}
-                        inputMode="tel"
-                        value={q.whatsapp}
-                        onChange={(e) => up("whatsapp", e.target.value)}
-                      />
-                    </Fd>
+                    <FormField label="Mobile number" err={errors.mobile}>
+                      {(a11y) => (
+                        <input
+                          {...a11y}
+                          type="tel"
+                          inputMode="numeric"
+                          autoComplete="tel"
+                          maxLength={16}
+                          className={field}
+                          value={q.mobile}
+                          onChange={(e) => up("mobile", e.target.value)}
+                        />
+                      )}
+                    </FormField>
+                    <FormField label="WhatsApp number" err={errors.whatsapp}>
+                      {(a11y) => (
+                        <input
+                          {...a11y}
+                          type="tel"
+                          inputMode="numeric"
+                          autoComplete="tel"
+                          maxLength={16}
+                          className={field}
+                          value={q.whatsapp}
+                          onChange={(e) => up("whatsapp", e.target.value)}
+                        />
+                      )}
+                    </FormField>
                   </div>
                   <Button
                     variant="ghost"
@@ -577,25 +724,28 @@ function Quote() {
                   >
                     Same as mobile
                   </Button>
-                  <Fd label="Email" err={errors.email}>
-                    <input
-                      type="email"
-                      className={field}
-                      value={q.email}
-                      onChange={(e) => up("email", e.target.value)}
-                      autoComplete="email"
-                    />
-                  </Fd>
+                  <FormField label="Email" err={errors.email}>
+                    {(a11y) => (
+                      <input
+                        {...a11y}
+                        type="email"
+                        className={field}
+                        value={q.email}
+                        onChange={(e) => up("email", e.target.value)}
+                        autoComplete="email"
+                      />
+                    )}
+                  </FormField>
                 </Step>
               )}
               {step === 5 && (
-                <Step title="Your quotation summary">
+                <Step title="Your quotation summary" focusHeadingRef={shouldFocusHeading}>
                   <dl className="grid gap-px bg-border sm:grid-cols-2">
                     {[
                       ["Category", q.category],
                       ["Package", q.packageTier],
-                      ["Add-ons", q.addOns.map((a) => a.name).join(", ") || "None"],
-                      ["Event date", q.eventDate],
+                      ["Add-ons", effectiveAddOns.map((a) => a.name).join(", ") || "None"],
+                      ["Event date", formatEventDate(q.eventDate)],
                       ["Location", q.location],
                       ["Duration", `${q.durationDays} day(s)`],
                       ["Name", q.name],
@@ -630,15 +780,15 @@ function Quote() {
                       <MessageCircle size={16} />
                       Send on WhatsApp
                     </a>
-                    <Button
-                      className="min-h-12"
+                    <button
+                      type="button"
+                      className={btn("outline")}
                       disabled={busy || saved}
                       onClick={sendInquiry}
-                      variant="outline"
                     >
                       <Mail size={16} />
                       {busy ? "Saving…" : saved ? "Inquiry saved" : "Send inquiry"}
-                    </Button>
+                    </button>
                   </div>
                   {notice && (
                     <p
@@ -659,11 +809,8 @@ function Quote() {
               disabled={step === 0}
               onClick={() => {
                 setErrors({});
+                shouldFocusHeading.current = true;
                 setStep((s) => s - 1);
-                stepStart.current?.scrollIntoView({
-                  block: "start",
-                  behavior: reducedMotion ? "auto" : "smooth",
-                });
               }}
               className="min-h-12 px-2 text-[13px] uppercase disabled:opacity-30"
             >
@@ -697,7 +844,7 @@ function Quote() {
               {calc.extraDays > 0 && (
                 <Row k={`Extra days × ${calc.extraDays}`} v={calc.extraDaysCost} />
               )}
-              {q.addOns.map((a) => (
+              {effectiveAddOns.map((a) => (
                 <Row key={a.name} k={a.name} v={a.price} />
               ))}
             </ul>
@@ -719,31 +866,20 @@ function Step({
 }: {
   title: string;
   hint?: string;
+  focusHeadingRef?: React.MutableRefObject<boolean>;
   children: React.ReactNode;
 }) {
   return (
     <div className="space-y-5">
-      <h2 className="text-heading-card font-display">{title}</h2>
+      <h2
+        tabIndex={-1}
+        className="text-heading-card font-display outline-none focus-visible:ring-2 focus-visible:ring-bronze/50"
+      >
+        {title}
+      </h2>
       {hint && <p className="-mt-3 text-sm text-muted-foreground">{hint}</p>}
       {children}
     </div>
-  );
-}
-function Fd({
-  label,
-  err,
-  children,
-}: {
-  label: string;
-  err?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block">
-      <span className="eyebrow mb-2 block text-muted-foreground">{label}</span>
-      {children}
-      {err && <span className="mt-1 block text-xs text-destructive">{err}</span>}
-    </label>
   );
 }
 function Row({ k, v }: { k: string; v: number }) {

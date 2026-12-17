@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useStudioContent } from "@/lib/studio-content";
-import { images } from "@/lib/images";
+import { imageFallbacks, images } from "@/lib/images";
 import { btn } from "@/lib/ui";
 import { useStudio } from "@/config/studio";
 import { Reveal } from "@/components/site/Reveal";
@@ -9,6 +9,7 @@ import { Gallery } from "@/components/site/Gallery";
 import { PackageCard } from "@/components/site/PackageCard";
 import { Testimonials } from "@/components/site/Testimonials";
 import { CtaBand } from "@/components/site/CtaBand";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -86,28 +87,33 @@ function Home() {
     <>
       {/* Hero */}
       <section className="relative isolate flex min-h-[92svh] items-end overflow-hidden pt-28 text-paper">
-        <motion.img
-          initial={{ scale: 1.08 }}
-          animate={{ scale: 1 }}
-          transition={{ duration: 2.4, ease: "easeOut" }}
-          src={images.hero}
-          alt="Bride and groom at their wedding ceremony at sunset"
-          width={1920}
-          height={1088}
-          className="absolute inset-0 -z-10 h-full w-full object-cover"
-        />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-overlay/80 via-overlay/30 to-overlay/40" />
+        <picture className="contents">
+          <source srcSet={images.hero} type="image/webp" />
+          <motion.img
+            initial={{ scale: 1.08 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 2.4, ease: "easeOut" }}
+            src={imageFallbacks.hero}
+            alt="Bride and groom at their wedding ceremony at sunset"
+            width={1920}
+            height={1088}
+            fetchPriority="high"
+            className="absolute inset-0 -z-10 h-full w-full object-cover object-[64%_center] md:object-center"
+          />
+        </picture>
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-overlay/90 via-overlay/45 to-overlay/35" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-2/3 bg-gradient-to-tr from-overlay/85 via-overlay/45 to-transparent" />
         <div className="container-x pb-12 sm:pb-20 lg:pb-28">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1.2, delay: 0.3 }}
           >
-            <p className="eyebrow text-taupe">{studio.name} presents</p>
+            <p className="eyebrow text-paper/95 drop-shadow-sm">{studio.name} presents</p>
             <h1 className="text-hero mt-6 max-w-4xl">
               Every Picture <em className="font-editorial text-[0.85em]">Has</em> a Story
             </h1>
-            <p className="mt-6 max-w-md text-paper/85">
+            <p className="mt-6 max-w-md text-paper/90">
               We capture the emotions, moments and memories that deserve to live forever.
             </p>
             <div className="mt-8 grid gap-3 sm:flex sm:flex-wrap sm:gap-4">
@@ -126,12 +132,10 @@ function Home() {
       <section className="container-x grid items-center gap-12 py-24 lg:grid-cols-12 lg:gap-20 lg:py-36">
         <Reveal className="lg:col-span-6">
           <div className="img-zoom">
-            <img
+            <StudioPicture
               src={images.bride}
               alt="Bride beneath a red veil"
               loading="lazy"
-              width={832}
-              height={1216}
               className="aspect-[4/5] w-full object-cover"
             />
           </div>
@@ -183,7 +187,7 @@ function Home() {
                   hash={c.slug}
                   className="img-zoom group relative block h-full min-h-[200px] sm:min-h-[260px]"
                 >
-                  <img
+                  <StudioPicture
                     src={c.image}
                     alt={c.name}
                     loading="lazy"
@@ -299,7 +303,7 @@ function Home() {
               className="img-zoom block aspect-square"
               aria-label="Open Instagram"
             >
-              <img
+              <StudioPicture
                 src={src}
                 alt={`Kahani Studio gallery preview ${i + 1}`}
                 loading="lazy"

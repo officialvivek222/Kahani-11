@@ -2,16 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { images } from "@/lib/images";
 import { btn } from "@/lib/ui";
 import { waLink, useStudio } from "@/config/studio";
+import { StudioPicture } from "./StudioPicture";
 export function CtaBand() {
   const studio = useStudio();
   return (
     <section className="relative isolate overflow-hidden">
-      <img
+      <StudioPicture
         src={images.cinema}
         alt="Cinematography and wedding shoot background"
         loading="lazy"
-        width={1216}
-        height={832}
         className="absolute inset-0 -z-10 h-full w-full object-cover"
       />
       <div className="absolute inset-0 -z-10 bg-overlay/65" />

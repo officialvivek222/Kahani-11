@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Image as ImageIcon, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { newId, useAdmin } from "@/components/admin/store";
 import { aBtn, aField, L, Modal, PageTitle, Table, Td, Toggle } from "@/components/admin/ui";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { images } from "@/lib/images";
 import type { Category } from "@/types";
 
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/admin/categories")({
       { property: "og:description", content: "Manage photography services and categories." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Page,
@@ -56,9 +58,11 @@ function Page() {
         {categories.items.map((c) => (
           <tr key={c.id}>
             <Td>
-              <img
+              <StudioPicture
                 src={c.image}
                 alt={c.name}
+                width={48}
+                height={48}
                 className="size-12 rounded-sm border border-border object-cover"
               />
             </Td>

@@ -5,7 +5,7 @@ import type { Package } from "@/types";
 import { btn } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 export function PackageCard({ pkg }: { pkg: Package }) {
-  const hi = pkg.popular === true || (pkg.popular === undefined && pkg.tier === "Premium");
+  const hi = pkg.popular === true;
   return (
     <div
       className={cn(

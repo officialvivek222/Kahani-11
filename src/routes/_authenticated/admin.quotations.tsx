@@ -1,35 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Check,
   Copy,
-  Download,
   Edit3,
-  Eye,
   History,
   Mail,
   MessageCircle,
-  Phone,
   Printer,
-  RotateCcw,
   Save,
   Search,
-  Sparkles,
   Trash2,
-  X,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn, formatEventDate, shortId } from "@/lib/utils";
+import { todayIsoDate } from "@/lib/studio-schemas";
 import { useAdmin } from "@/components/admin/store";
 import { aBtn, aField, Badge, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
 import {
   formatINR,
   formatWhatsAppDisplay,
-  normalizeWhatsAppNumber,
+  getStudioMapQuery,
   studio,
   waLink,
 } from "@/config/studio";
-import { calculateQuote } from "@/lib/quote";
+import { calculateQuote, getPackageIncludedDays, groupFor } from "@/lib/quote";
 import type { Quotation, QuotationRevision, QuotationStatus } from "@/types";
 
 export const Route = createFileRoute("/_authenticated/admin/quotations")({
@@ -41,6 +35,7 @@ export const Route = createFileRoute("/_authenticated/admin/quotations")({
       { property: "og:description", content: "Manage and adjust quotations for Kahani Studio." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Page,
@@ -61,7 +56,7 @@ function formatQuotationMessage(q: Quotation, finalAmount: number, notes?: strin
   msg += `📸 *Event & Service Details:*\n`;
   msg += `• Category: ${q.category || q.packageName}\n`;
   msg += `• Package Tier: ${q.packageTier || "Selected Package"}\n`;
-  msg += `• Event Date: ${q.eventDate || "Flexible / TBD"}\n`;
+  msg += `• Event Date: ${q.eventDate ? formatEventDate(q.eventDate) : "Flexible / TBD"}\n`;
   msg += `• Location: ${q.location || "Studio / On-location"}\n`;
   msg += `• Duration: ${q.durationDays || 1} Day(s)\n\n`;
 
@@ -88,13 +83,13 @@ function formatQuotationMessage(q: Quotation, finalAmount: number, notes?: strin
   msg += `*${studio.name} Team*\n`;
   msg += `📞 ${studio.phone}\n`;
   msg += `✉️ ${studio.email}\n`;
-  msg += `📍 ${studio.address}`;
+  msg += `📍 ${getStudioMapQuery(studio)}`;
 
   return msg;
 }
 
 function Page() {
-  const { quotations } = useAdmin();
+  const { quotations, packages } = useAdmin();
   const [filter, setFilter] = useState<"All" | QuotationStatus>("All");
   const [search, setSearch] = useState("");
   const [selectedQuote, setSelectedQuote] = useState<Quotation | null>(null);
@@ -142,10 +137,10 @@ function Page() {
     setManualOverride(
       q.finalQuotation &&
         q.finalQuotation !==
-        (q.basePrice ?? q.estimate) +
-        (q.additionalServicesPrice ?? 0) -
-        (q.discount ?? 0) +
-        (q.extraCharges ?? 0)
+          (q.basePrice ?? q.estimate) +
+            (q.additionalServicesPrice ?? 0) -
+            (q.discount ?? 0) +
+            (q.extraCharges ?? 0)
         ? q.finalQuotation
         : null,
     );
@@ -154,14 +149,31 @@ function Page() {
     setIsAdjusting(true);
   };
 
-  const extraDaysCost = selectedQuote
+  const selectedIncludedDays = selectedQuote
+    ? getPackageIncludedDays({
+        group: selectedQuote.category ? groupFor(selectedQuote.category) : undefined,
+        tier: selectedQuote.packageTier,
+        includedDays:
+          selectedQuote.includedDays ??
+          packages.items.find(
+            (p) =>
+              selectedQuote.category &&
+              p.group === groupFor(selectedQuote.category) &&
+              p.tier.toLowerCase() === (selectedQuote.packageTier || "").toLowerCase(),
+          )?.includedDays,
+      })
+    : 1;
+
+  const extraDaysCalc = selectedQuote
     ? calculateQuote({
-      packageTier: selectedQuote.packageTier || "Custom",
-      packagePrice: basePrice,
-      addOns: [],
-      durationDays: selectedQuote.durationDays || 1,
-    }).extraDaysCost
-    : 0;
+        packageTier: selectedQuote.packageTier || "Custom",
+        packagePrice: basePrice,
+        includedDays: selectedIncludedDays,
+        addOns: [],
+        durationDays: selectedQuote.durationDays || 1,
+      })
+    : { extraDays: 0, extraDaysCost: 0 };
+  const extraDaysCost = extraDaysCalc.extraDaysCost;
 
   const calculatedTotal = Math.max(
     0,
@@ -182,19 +194,19 @@ function Page() {
 
     const newRevision: QuotationRevision | null = hasPriceChanged
       ? {
-        revision: currentHistory.length + 1,
-        timestamp: new Date().toISOString(),
-        basePrice,
-        extraServices: extrasPrice,
-        discount,
-        extraCharges,
-        finalAmount: effectiveFinalAmount,
-        note:
-          revisionNote.trim() ||
-          (newStatus === "Sent"
-            ? "Quotation finalized and dispatched to customer"
-            : "Price adjusted by admin"),
-      }
+          revision: currentHistory.length + 1,
+          timestamp: new Date().toISOString(),
+          basePrice,
+          extraServices: extrasPrice,
+          discount,
+          extraCharges,
+          finalAmount: effectiveFinalAmount,
+          note:
+            revisionNote.trim() ||
+            (newStatus === "Sent"
+              ? "Quotation finalized and dispatched to customer"
+              : "Price adjusted by admin"),
+        }
       : null;
 
     const updatedHistory = newRevision ? [...currentHistory, newRevision] : currentHistory;
@@ -350,10 +362,30 @@ function Page() {
         ) : (
           filtered.map((q) => {
             const hasAdjustment = q.finalQuotation !== undefined && q.finalQuotation !== q.estimate;
+            const isEventPassed =
+              /^\d{4}-\d{2}-\d{2}$/.test(q.eventDate) &&
+              q.eventDate < todayIsoDate() &&
+              q.status === "Pending";
 
             return (
               <tr key={q.id}>
-                <Td className="font-mono text-xs">{q.id}</Td>
+                <Td className="font-mono text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span>{shortId(q.id)}</span>
+                    <button
+                      type="button"
+                      aria-label={`Copy full ID for ${q.customer}`}
+                      title="Copy full quotation ID"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(q.id);
+                        toast.success("Quotation ID copied");
+                      }}
+                      className="rounded-xs p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <Copy size={12} />
+                    </button>
+                  </div>
+                </Td>
                 <Td className="font-medium">
                   <p className="font-semibold text-foreground">{q.customer}</p>
                   <p className="text-xs text-muted-foreground">{q.phone}</p>
@@ -377,25 +409,34 @@ function Page() {
                     </span>
                   )}
                 </Td>
-                <Td className="text-xs text-muted-foreground">{q.eventDate}</Td>
+                <Td className="text-xs text-muted-foreground">
+                  {q.eventDate && q.eventDate !== "—" ? formatEventDate(q.eventDate) : "—"}
+                </Td>
                 <Td>
-                  <select
-                    aria-label="Status"
-                    className="rounded-sm border border-input bg-card px-2 py-1 text-xs font-medium"
-                    value={q.status}
-                    onChange={(e) =>
-                      quotations.upsert({
-                        ...q,
-                        status: e.target.value as QuotationStatus,
-                      })
-                    }
-                  >
-                    {statuses.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      aria-label="Status"
+                      className="rounded-sm border border-input bg-card px-2 py-1 text-xs font-medium"
+                      value={q.status}
+                      onChange={(e) =>
+                        quotations.upsert({
+                          ...q,
+                          status: e.target.value as QuotationStatus,
+                        })
+                      }
+                    >
+                      {statuses.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                    {isEventPassed && (
+                      <span className="inline-flex items-center rounded-sm bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        Event passed
+                      </span>
+                    )}
+                  </div>
                 </Td>
                 <Td className="whitespace-nowrap text-right">
                   <button
@@ -446,13 +487,30 @@ function Page() {
             {/* Header info */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div>
-                <span className="font-mono text-xs text-muted-foreground">
-                  ID: {selectedQuote.id}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    ID: {shortId(selectedQuote.id)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Copy full quotation ID"
+                    title="Copy full quotation ID"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(selectedQuote.id);
+                      toast.success("Quotation ID copied");
+                    }}
+                    className="rounded-xs p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Copy size={12} />
+                  </button>
+                </div>
                 <p className="text-base font-bold text-foreground">{selectedQuote.packageName}</p>
                 <p className="text-xs text-muted-foreground">
-                  Event: {selectedQuote.eventDate} ·{" "}
-                  {selectedQuote.location || "Location not specified"}
+                  Event:{" "}
+                  {selectedQuote.eventDate && selectedQuote.eventDate !== "—"
+                    ? formatEventDate(selectedQuote.eventDate)
+                    : "Flexible"}{" "}
+                  · {selectedQuote.location || "Location not specified"}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -522,7 +580,8 @@ function Page() {
                     className={aField + " mt-1 opacity-70 cursor-not-allowed"}
                   />
                   <span className="text-[10px] text-muted-foreground">
-                    Duration: {selectedQuote.durationDays || 1} day(s) ({Math.max(0, (selectedQuote.durationDays || 1) - 1)} extra day(s) × 35%)
+                    Duration: {selectedQuote.durationDays || 1} day(s) ({extraDaysCalc.extraDays}{" "}
+                    extra day(s) × 35%)
                   </span>
                 </div>
 
@@ -580,8 +639,8 @@ function Page() {
                 <div className="text-xs">
                   <span className="text-muted-foreground">Formula: </span>
                   <span className="font-mono">
-                    {formatINR(basePrice)} + {formatINR(extraDaysCost)} + {formatINR(extrasPrice)} + {formatINR(extraCharges)} -{" "}
-                    {formatINR(discount)}
+                    {formatINR(basePrice)} + {formatINR(extraDaysCost)} + {formatINR(extrasPrice)} +{" "}
+                    {formatINR(extraCharges)} - {formatINR(discount)}
                   </span>
                   <span className="ml-2 font-bold text-foreground">
                     = {formatINR(calculatedTotal)}
@@ -770,7 +829,7 @@ function Page() {
                   {studio.tagline}
                 </p>
                 <div className="mt-3 text-xs leading-relaxed text-muted-foreground print:text-neutral-600">
-                  <p>{studio.address}</p>
+                  <p>{getStudioMapQuery(studio)}</p>
                   <p>
                     Phone: {studio.phone} · WhatsApp: {formatWhatsAppDisplay(studio.whatsapp)}
                   </p>
@@ -783,7 +842,7 @@ function Page() {
                   QUOTATION
                 </span>
                 <p className="mt-2 font-mono text-xs text-muted-foreground print:text-neutral-500">
-                  REF: {printQuote.id}
+                  REF: {shortId(printQuote.id)}
                 </p>
                 <p className="text-xs text-muted-foreground print:text-neutral-500">
                   Date:{" "}
@@ -805,7 +864,9 @@ function Page() {
                 <p className="mt-1 text-sm font-bold text-foreground print:text-neutral-900">
                   {printQuote.customer}
                 </p>
-                <p className="text-muted-foreground print:text-neutral-600">Phone: {printQuote.phone}</p>
+                <p className="text-muted-foreground print:text-neutral-600">
+                  Phone: {printQuote.phone}
+                </p>
                 <p className="text-muted-foreground print:text-neutral-600">
                   Email: {printQuote.email || "—"}
                 </p>
@@ -817,7 +878,12 @@ function Page() {
                 <p className="mt-1 font-medium text-foreground print:text-neutral-800">
                   Category: {printQuote.category || printQuote.packageName}
                 </p>
-                <p className="text-muted-foreground print:text-neutral-600">Date: {printQuote.eventDate}</p>
+                <p className="text-muted-foreground print:text-neutral-600">
+                  Date:{" "}
+                  {printQuote.eventDate && printQuote.eventDate !== "—"
+                    ? formatEventDate(printQuote.eventDate)
+                    : "Flexible"}
+                </p>
                 <p className="text-muted-foreground print:text-neutral-600">
                   Location: {printQuote.location || "Studio / On-location"}
                 </p>
@@ -853,7 +919,9 @@ function Page() {
                       <p className="font-semibold text-foreground print:text-neutral-900">
                         Additional Services / Add-ons
                       </p>
-                      <p className="text-muted-foreground print:text-neutral-500">{printQuote.addOns}</p>
+                      <p className="text-muted-foreground print:text-neutral-500">
+                        {printQuote.addOns}
+                      </p>
                     </td>
                     <td className="py-3 text-right font-medium">
                       {formatINR(printQuote.additionalServicesPrice ?? 0)}
@@ -887,7 +955,9 @@ function Page() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-foreground font-bold text-sm print:border-neutral-900">
-                  <td className="py-4 text-foreground print:text-neutral-900">Total Approved Quotation</td>
+                  <td className="py-4 text-foreground print:text-neutral-900">
+                    Total Approved Quotation
+                  </td>
                   <td className="py-4 text-right text-foreground print:text-neutral-900">
                     {formatINR(printQuote.finalQuotation ?? printQuote.estimate)}
                   </td>
@@ -897,7 +967,9 @@ function Page() {
 
             {/* Terms and conditions */}
             <div className="mt-8 border-t border-border pt-4 text-[11px] leading-relaxed text-muted-foreground print:border-neutral-200 print:text-neutral-500">
-              <p className="font-semibold text-foreground print:text-neutral-700">Terms & Booking Conditions:</p>
+              <p className="font-semibold text-foreground print:text-neutral-700">
+                Terms & Booking Conditions:
+              </p>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
                 <li>Booking is confirmed upon receipt of a 50% advance retainer.</li>
                 <li>Dates are reserved exclusively on a first-come, first-served basis.</li>

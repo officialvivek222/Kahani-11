@@ -3,6 +3,7 @@ import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { newId, useAdmin } from "@/components/admin/store";
 import { aBtn, aField, Card, L, Modal, PageTitle } from "@/components/admin/ui";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { images } from "@/lib/images";
 import type { PortfolioFilter, PortfolioItem } from "@/types";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin/portfolio")({
       { property: "og:description", content: "Manage portfolio for Kahani Studio." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Page,
@@ -50,7 +52,7 @@ function Page() {
         {portfolio.items.map((p) => (
           <Card key={p.id} className="overflow-hidden">
             <div className="relative aspect-[3/2]">
-              <img
+              <StudioPicture
                 src={p.image}
                 alt={p.title}
                 loading="lazy"

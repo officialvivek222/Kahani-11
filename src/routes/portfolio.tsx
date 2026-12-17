@@ -3,7 +3,6 @@ import { PageHeader } from "@/components/site/PageHeader";
 import { Gallery } from "@/components/site/Gallery";
 import { CtaBand } from "@/components/site/CtaBand";
 import { useStudioContent } from "@/lib/studio-content";
-import { images } from "@/lib/images";
 
 export const Route = createFileRoute("/portfolio")({
   head: () => ({

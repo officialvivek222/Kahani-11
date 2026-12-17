@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Check, Copy, RefreshCw, Trash2, UserPlus, Shield } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { aBtn, aField, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
+import { getSafeUser, supabase } from "@/integrations/supabase/studioClient";
+import { aField, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/admin/team")({
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/admin/team")({
       { property: "og:description", content: "Manage administrators and team access." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: TeamPage,
@@ -57,9 +57,9 @@ function TeamPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data?.user) {
-        setCurrentUserId(data.user.id);
+    void getSafeUser().then((user) => {
+      if (user) {
+        setCurrentUserId(user.id);
       }
     });
   }, []);
@@ -86,9 +86,11 @@ function TeamPage() {
   const [adding, setAdding] = useState(false);
   const [copiedPass, setCopiedPass] = useState(false);
   const [copiedDetails, setCopiedDetails] = useState(false);
-  const [lastAdded, setLastAdded] = useState<{ name: string; email: string; password: string } | null>(
-    null,
-  );
+  const [lastAdded, setLastAdded] = useState<{
+    name: string;
+    email: string;
+    password: string;
+  } | null>(null);
 
   const [adminToRemove, setAdminToRemove] = useState<AdminUser | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -184,12 +186,20 @@ function TeamPage() {
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card className="p-4 sm:p-6">
-            <h2 className="mb-4 text-base font-medium">Current Administrators ({admins.length})</h2>
+            <h2 className="mb-4 text-base font-medium">
+              {isLoading
+                ? "Current Administrators — Loading..."
+                : `Current Administrators (${admins.length})`}
+            </h2>
 
             {isLoading ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">Loading administrators…</div>
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                Loading administrators…
+              </div>
             ) : admins.length === 0 ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">No administrators found.</div>
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                No administrators found.
+              </div>
             ) : (
               <Table head={["Name", "Email", "Added Date", "Last Login", "Actions"]}>
                 {admins.map((adm) => {
@@ -298,10 +308,16 @@ function TeamPage() {
                     onClick={handleCopyPassword}
                     title="Copy password"
                   >
-                    {copiedPass ? <Check size={14} className="text-green-600" /> : <Copy size={14} />}
+                    {copiedPass ? (
+                      <Check size={14} className="text-green-600" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
                   </Button>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">Must be at least 8 characters long.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Must be at least 8 characters long.
+                </p>
               </div>
 
               <Button type="submit" disabled={adding} className="w-full">
@@ -314,7 +330,8 @@ function TeamPage() {
             <Card className="border-border bg-card p-6">
               <h3 className="text-sm font-semibold text-foreground">Admin Account Created</h3>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Share these login details with them. They should change the password in Profile after first login.
+                Share these login details with them. They should change the password in Profile
+                after first login.
               </p>
               <div className="mt-3 rounded border border-border bg-muted/50 p-3 font-mono text-xs text-foreground">
                 <p>
@@ -358,18 +375,15 @@ function TeamPage() {
             <span className="font-semibold text-foreground">
               {adminToRemove?.display_name} ({adminToRemove?.email})
             </span>{" "}
-            from the administration team? They will immediately lose access to the studio management panel.
+            from the administration team? They will immediately lose access to the studio management
+            panel.
           </p>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" onClick={() => setAdminToRemove(null)} disabled={removing}>
               Cancel
             </Button>
-            <Button
-              variant="destructive"
-              onClick={handleRemoveConfirm}
-              disabled={removing}
-            >
+            <Button variant="destructive" onClick={handleRemoveConfirm} disabled={removing}>
               {removing ? "Removing…" : "Confirm Remove"}
             </Button>
           </div>

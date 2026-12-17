@@ -2,7 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/site/PageHeader";
 import { Reveal } from "@/components/site/Reveal";
 import { CtaBand } from "@/components/site/CtaBand";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { images } from "@/lib/images";
+import { useStudio, type StudioDetails } from "@/config/studio";
 import { useStudioContent } from "@/lib/studio-content";
 
 export const Route = createFileRoute("/about")({
@@ -43,18 +45,30 @@ const approach = [
   },
 ];
 
+function buildFoundedIntro(studio: Pick<StudioDetails, "foundedCity" | "foundedYear">): string {
+  const city = (studio.foundedCity || "").trim();
+  const year = String(studio.foundedYear ?? "").trim();
+  const teamCopy =
+    "Kahani Studio is a small team of photographers, filmmakers and editors who believe the best photographs are felt before they are seen.";
+  if (city && year) return `Founded in ${city} in ${year}, ${teamCopy}`;
+  if (city) return `Founded in ${city}, ${teamCopy}`;
+  if (year) return `Founded in ${year}, ${teamCopy}`;
+  return teamCopy;
+}
+
 function About() {
+  const studio = useStudio();
   const { categories } = useStudioContent();
   return (
     <>
       <PageHeader
         eyebrow="About us"
         title="We are storytellers who happen to use cameras."
-        intro="Founded in Mumbai in 2014, Kahani Studio is a small team of photographers, filmmakers and editors who believe the best photographs are felt before they are seen."
+        intro={buildFoundedIntro(studio)}
       />
       <section className="container-x grid gap-10 pb-24 lg:grid-cols-12">
         <Reveal className="lg:col-span-7">
-          <img
+          <StudioPicture
             src={images.haldi}
             alt="Family celebrating at a haldi ceremony"
             loading="lazy"
@@ -62,7 +76,7 @@ function About() {
           />
         </Reveal>
         <Reveal delay={0.1} className="lg:col-span-4 lg:col-start-9 lg:pt-24">
-          <img
+          <StudioPicture
             src={images.portrait}
             alt="Portrait in an ivory saree"
             loading="lazy"

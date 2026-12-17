@@ -57,7 +57,7 @@
   --charcoal: oklch(0.248 0.007 95);
   --bronze: oklch(0.55 0.07 74);
   --taupe: oklch(0.729 0.03 74);
-  --stone: oklch(0.50 0.011 80);
+  --stone: oklch(0.5 0.011 80);
   --olive: oklch(0.43 0.025 115);
   --overlay: oklch(0.18 0.01 80);
   --admin-bg: oklch(0.945 0.006 80);
@@ -126,8 +126,8 @@
   --accent-foreground: oklch(0.96 0.006 84);
   --destructive: oklch(0.6 0.18 28);
   --destructive-foreground: oklch(0.96 0.006 84);
-  --border: oklch(0.30 0.008 80);
-  --input: oklch(0.30 0.008 80);
+  --border: oklch(0.3 0.008 80);
+  --input: oklch(0.3 0.008 80);
   --ring: var(--bronze);
   --sidebar: oklch(0.12 0.005 80);
   --sidebar-foreground: oklch(0.9 0.008 80);
@@ -219,8 +219,8 @@
   }
 
   input:-webkit-autofill,
-  input:-webkit-autofill:hover, 
-  input:-webkit-autofill:focus, 
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
   input:-webkit-autofill:active,
   textarea:-webkit-autofill,
   textarea:-webkit-autofill:hover,

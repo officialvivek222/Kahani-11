@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Eye, Mail, MessageCircle, Phone, Search, Trash2 } from "lucide-react";
+import { Copy, Eye, Mail, MessageCircle, Phone, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAdmin } from "@/components/admin/store";
-import { aBtn, aField, Badge, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
+import { aField, Badge, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
 import { waLink } from "@/config/studio";
+import { formatEventDate, shortId } from "@/lib/utils";
 import type { Inquiry, InquiryStatus } from "@/types";
 
 export const Route = createFileRoute("/_authenticated/admin/inquiries")({
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin/inquiries")({
       { property: "og:description", content: "Manage client inquiries for Kahani Studio." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Page,
@@ -127,14 +129,32 @@ function Page() {
             <tr key={q.id}>
               <Td>
                 <p className="font-semibold text-foreground">{q.name}</p>
-                <p className="font-mono text-[10px] text-muted-foreground">{q.id}</p>
+                <div className="flex items-center gap-1">
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {shortId(q.id)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Copy full ID for ${q.name}`}
+                    title="Copy full inquiry ID"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(q.id);
+                      toast.success("Inquiry ID copied");
+                    }}
+                    className="rounded-xs p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Copy size={11} />
+                  </button>
+                </div>
               </Td>
               <Td>
                 <p className="text-xs font-medium text-foreground">{q.phone || "—"}</p>
                 <p className="text-xs text-muted-foreground">{q.email || "—"}</p>
               </Td>
               <Td className="text-xs font-medium">{q.category}</Td>
-              <Td className="text-xs text-muted-foreground">{q.eventDate || "—"}</Td>
+              <Td className="text-xs text-muted-foreground">
+                {q.eventDate && q.eventDate !== "—" ? formatEventDate(q.eventDate) : "—"}
+              </Td>
               <Td>
                 <select
                   aria-label="Update status"
@@ -157,12 +177,14 @@ function Page() {
               </Td>
               <Td className="whitespace-nowrap text-right">
                 <button
+                  type="button"
                   aria-label="View Details"
                   onClick={() => setView(q)}
-                  className="rounded-xs p-2 hover:bg-muted"
+                  className="inline-flex items-center gap-1 rounded-xs bg-muted px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted/80"
                   title="View Details"
                 >
-                  <Eye size={15} />
+                  <Eye size={13} />
+                  <span>View</span>
                 </button>
                 {q.phone && (
                   <a
@@ -204,7 +226,23 @@ function Page() {
           <div className="space-y-4 text-sm">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <Badge s={view.status} />
-              <span className="font-mono text-xs text-muted-foreground">ID: {view.id}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-xs text-muted-foreground">
+                  ID: {shortId(view.id)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Copy full inquiry ID"
+                  title="Copy full inquiry ID"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(view.id);
+                    toast.success("Inquiry ID copied");
+                  }}
+                  className="rounded-xs p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Copy size={12} />
+                </button>
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -227,13 +265,15 @@ function Page() {
               <div>
                 <p className="text-xs text-muted-foreground">Event Date</p>
                 <p className="font-medium text-foreground">
-                  {view.eventDate || "Flexible / Not specified"}
+                  {view.eventDate && view.eventDate !== "—"
+                    ? formatEventDate(view.eventDate)
+                    : "Flexible / Not specified"}
                 </p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Received On</p>
                 <p className="font-medium text-foreground">
-                  {view.createdAt ? new Date(view.createdAt).toLocaleString("en-IN") : "—"}
+                  {view.createdAt ? formatEventDate(view.createdAt) : "—"}
                 </p>
               </div>
             </div>

@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { newId, useAdmin } from "@/components/admin/store";
 import { aBtn, aField, L, Modal, PageTitle, Table, Td, Toggle } from "@/components/admin/ui";
 import { formatINR } from "@/config/studio";
-import type { Package, PackageGroup, PackageTier } from "@/types";
+import { getPackageIncludedAddOns, getPackageIncludedDays } from "@/lib/quote";
+import type { Package, PackageGroup } from "@/types";
 
 export const Route = createFileRoute("/_authenticated/admin/packages")({
   head: () => ({
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin/packages")({
       { property: "og:description", content: "Manage packages for Kahani Studio." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Page,
@@ -30,7 +32,7 @@ const groups: PackageGroup[] = [
 ];
 
 function Page() {
-  const { packages } = useAdmin();
+  const { packages, addOns } = useAdmin();
   const [edit, setEdit] = useState<Package | null>(null);
   const [catSelect, setCatSelect] = useState("Wedding");
   const [customCat, setCustomCat] = useState("");
@@ -38,7 +40,15 @@ function Page() {
   const [customTier, setCustomTier] = useState("");
 
   const openEdit = (p: Package | null) => {
-    setEdit(p);
+    setEdit(
+      p
+        ? {
+            ...p,
+            includedDays: getPackageIncludedDays(p),
+            includedAddOns: getPackageIncludedAddOns(p),
+          }
+        : null,
+    );
     if (p) {
       const isStdGroup = groups.includes(p.group);
       setCatSelect(isStdGroup ? p.group : "Custom");
@@ -64,6 +74,8 @@ function Page() {
                 group: "Wedding",
                 tier: "Basic",
                 price: 0,
+                includedDays: 1,
+                includedAddOns: [],
                 description: "",
                 features: [],
                 active: true,
@@ -77,45 +89,70 @@ function Page() {
           </button>
         }
       />
-      <Table head={["Category", "Package name", "Price", "Order", "Most loved", "Features", "Active", ""]}>
-        {packages.items.map((p) => (
-          <tr key={p.id}>
-            <Td>{p.group}</Td>
-            <Td className="font-medium">
-              <div className="flex items-center gap-2">
-                <span>{p.tier}</span>
-                {p.popular && (
-                  <span className="rounded-full bg-bronze/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-bronze">
-                    Most loved
-                  </span>
-                )}
-              </div>
-            </Td>
-            <Td>{formatINR(p.price)}</Td>
-            <Td className="text-muted-foreground">{p.order ?? 0}</Td>
-            <Td>{p.popular ? "Yes" : "—"}</Td>
-            <Td className="text-muted-foreground">{p.features.length} items</Td>
-            <Td>
-              <Toggle
-                label="Active"
-                on={p.active}
-                onChange={(v) => packages.upsert({ ...p, active: v })}
-              />
-            </Td>
-            <Td className="text-right">
-              <button aria-label="Edit" onClick={() => openEdit(p)} className="p-2">
-                <Pencil size={15} />
-              </button>
-              <button
-                aria-label="Delete"
-                onClick={() => confirm("Delete this package?") && packages.remove(p.id)}
-                className="p-2 text-destructive"
-              >
-                <Trash2 size={15} />
-              </button>
-            </Td>
-          </tr>
-        ))}
+      <Table
+        head={[
+          "Category",
+          "Package name",
+          "Price",
+          "Days",
+          "Order",
+          "Most loved",
+          "Features",
+          "Active",
+          "",
+        ]}
+      >
+        {[...packages.items]
+          .sort(
+            (a, b) =>
+              a.group.localeCompare(b.group) ||
+              (a.order ?? 0) - (b.order ?? 0) ||
+              a.price - b.price,
+          )
+          .map((p) => {
+            const days = getPackageIncludedDays(p);
+            return (
+              <tr key={p.id}>
+                <Td>{p.group}</Td>
+                <Td className="font-medium">
+                  <div className="flex items-center gap-2">
+                    <span>{p.tier}</span>
+                    {p.popular && (
+                      <span className="rounded-full bg-bronze/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-bronze">
+                        Most loved
+                      </span>
+                    )}
+                  </div>
+                </Td>
+                <Td>{formatINR(p.price)}</Td>
+                <Td className="text-muted-foreground">
+                  {days} {days === 1 ? "day" : "days"}
+                </Td>
+                <Td className="text-muted-foreground">{p.order ?? 0}</Td>
+                <Td>{p.popular ? "Yes" : "—"}</Td>
+                <Td className="text-muted-foreground">{p.features.length} items</Td>
+                <Td>
+                  <Toggle
+                    label="Active"
+                    on={p.active}
+                    onChange={(v) => packages.upsert({ ...p, active: v })}
+                  />
+                </Td>
+                <Td className="text-right">
+                  <button aria-label="Edit" onClick={() => openEdit(p)} className="p-2">
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    aria-label="Delete"
+                    onClick={() => confirm("Delete this package?") && packages.remove(p.id)}
+                    className="p-2 text-destructive"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </Td>
+              </tr>
+            );
+          })}
       </Table>
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Package">
         {edit && (
@@ -152,6 +189,8 @@ function Page() {
                 ...edit,
                 group: finalGroup,
                 tier: finalTier,
+                includedDays: Math.max(1, Math.floor(edit.includedDays ?? 1)),
+                includedAddOns: edit.includedAddOns ?? [],
                 features: edit.features.filter(Boolean),
               });
               setEdit(null);
@@ -166,7 +205,9 @@ function Page() {
                     onChange={(e) => setCatSelect(e.target.value)}
                   >
                     {groups.map((g) => (
-                      <option key={g} value={g}>{g}</option>
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
                     ))}
                     <option value="Custom">Custom (write your own)</option>
                   </select>
@@ -192,7 +233,9 @@ function Page() {
                     onChange={(e) => setTierSelect(e.target.value)}
                   >
                     {["Basic", "Premium", "Luxury"].map((t) => (
-                      <option key={t} value={t}>{t}</option>
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
                     ))}
                     <option value="Custom">Custom (write your own)</option>
                   </select>
@@ -211,7 +254,7 @@ function Page() {
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <L label="Price (₹)">
                 <input
                   type="number"
@@ -219,6 +262,18 @@ function Page() {
                   className={aField}
                   value={edit.price}
                   onChange={(e) => setEdit({ ...edit, price: Number(e.target.value) })}
+                />
+              </L>
+              <L label="Included days">
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  className={aField}
+                  value={edit.includedDays ?? 1}
+                  onChange={(e) =>
+                    setEdit({ ...edit, includedDays: Math.max(1, Number(e.target.value) || 1) })
+                  }
                 />
               </L>
               <L label="Display order">
@@ -248,6 +303,40 @@ function Page() {
                 onChange={(e) => setEdit({ ...edit, description: e.target.value })}
               />
             </L>
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Already included add-ons
+              </span>
+              <div className="grid grid-cols-2 gap-2 rounded-sm border border-border p-3">
+                {addOns.items
+                  .filter((a) => a.active)
+                  .map((a) => {
+                    const checked = (edit.includedAddOns ?? []).includes(a.id);
+                    return (
+                      <label
+                        key={a.id}
+                        className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const prev = edit.includedAddOns ?? [];
+                            setEdit({
+                              ...edit,
+                              includedAddOns: e.target.checked
+                                ? [...new Set([...prev, a.id])]
+                                : prev.filter((id) => id !== a.id),
+                            });
+                          }}
+                          className="size-3.5 rounded border-border accent-bronze"
+                        />
+                        <span>{a.name}</span>
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
             <L label="Features (one per line)">
               <textarea
                 rows={5}

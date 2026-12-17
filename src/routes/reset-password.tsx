@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/studioClient";
 import { Button } from "@/components/ui/button";
 import { field } from "@/lib/ui";
 import { Eye, EyeOff } from "lucide-react";
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/reset-password")({
       { property: "og:description", content: "Securely reset your studio account password." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Reset,
@@ -60,10 +60,7 @@ function Reset() {
         }
 
         const hashParams = new URLSearchParams(window.location.hash.slice(1));
-        if (
-          hashParams.get("type") === "recovery" ||
-          urlParams.get("type") === "recovery"
-        ) {
+        if (hashParams.get("type") === "recovery" || urlParams.get("type") === "recovery") {
           if (isMounted) {
             setValid(true);
             setLoading(false);
@@ -146,7 +143,7 @@ function Reset() {
           <p className="text-destructive">This link has expired</p>
           <Button
             type="button"
-            onClick={() => void navigate({ to: "/auth", search: { mode: "forgot" } as any })}
+            onClick={() => void navigate({ to: "/auth", search: { mode: "forgot" } })}
           >
             Send a new link
           </Button>

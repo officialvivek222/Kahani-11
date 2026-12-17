@@ -1,14 +1,19 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { getSafeUser, supabase } from "@/integrations/supabase/studioClient";
+import { ADMIN_DENIED_MESSAGE, clearAdminCache, isAdmin } from "@/lib/admin";
 import { Button } from "@/components/ui/button";
 import { studio } from "@/config/studio";
 import { field } from "@/lib/ui";
 import { z } from "zod";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>): { mode?: string | undefined } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: string | undefined; error?: string | undefined } => ({
     mode: typeof search["mode"] === "string" ? (search["mode"] as string) : undefined,
+    error: typeof search["error"] === "string" ? (search["error"] as string) : undefined,
   }),
   head: () => ({
     meta: [
@@ -18,13 +23,14 @@ export const Route = createFileRoute("/auth")({
       { property: "og:description", content: "Secure studio account access." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Auth,
 });
 
 function Auth() {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const searchParams = Route.useSearch();
   const [adminExists, setAdminExists] = useState<boolean | null>(null);
@@ -39,8 +45,14 @@ function Auth() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(() => searchParams.error || "");
   const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (searchParams.error) {
+      setNote(searchParams.error);
+    }
+  }, [searchParams.error]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -54,13 +66,23 @@ function Auth() {
     let isMounted = true;
     async function checkAuthAndAdmin() {
       try {
-        const { data: userResp } = await supabase.auth.getUser();
-        if (userResp?.user) {
-          void navigate({ to: "/admin" });
-          return;
+        const user = await getSafeUser();
+        if (user) {
+          const allowed = await isAdmin(user.id, queryClient);
+          if (allowed) {
+            void navigate({ to: "/admin" });
+            return;
+          }
+          clearAdminCache(queryClient);
+          await supabase.auth.signOut().catch(() => {});
+          if (isMounted) {
+            setNote((prev) => prev || ADMIN_DENIED_MESSAGE);
+          }
         }
 
-        const { data, error } = await (supabase.rpc as any)("admin_exists");
+        const { data, error } = await (
+          supabase.rpc as unknown as (fn: string) => Promise<{ data: unknown; error: Error | null }>
+        )("admin_exists");
         if (!error && isMounted) {
           setAdminExists(Boolean(data));
         } else if (isMounted) {
@@ -76,7 +98,7 @@ function Auth() {
     return () => {
       isMounted = false;
     };
-  }, [navigate]);
+  }, [navigate, queryClient]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,12 +107,7 @@ function Auth() {
 
     try {
       if (!adminExists) {
-        const validName = z
-          .string()
-          .trim()
-          .min(1, "Please enter your name.")
-          .max(100)
-          .parse(name);
+        const validName = z.string().trim().min(1, "Please enter your name.").max(100).parse(name);
         const validEmail = z
           .string()
           .trim()
@@ -117,7 +134,11 @@ function Auth() {
         if (signUpError) throw signUpError;
 
         if (signUpData.session) {
-          await (supabase.rpc as any)("claim_first_admin");
+          await (
+            supabase.rpc as unknown as (
+              fn: string,
+            ) => Promise<{ data: unknown; error: Error | null }>
+          )("claim_first_admin");
           await navigate({ to: "/admin" });
         } else {
           setNote("Check your email to confirm, then log in here.");
@@ -166,13 +187,27 @@ function Auth() {
         .parse(email);
       z.string().min(1, "Please enter your password.").parse(password);
 
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
         email: validEmail,
         password,
       });
       if (signInError) throw signInError;
 
-      await (supabase.rpc as any)("claim_first_admin");
+      await (
+        supabase.rpc as unknown as (fn: string) => Promise<{ data: unknown; error: Error | null }>
+      )("claim_first_admin");
+      clearAdminCache(queryClient);
+
+      const signedInUserId = signInData.user?.id;
+      if (signedInUserId) {
+        const allowed = await isAdmin(signedInUserId, queryClient);
+        if (!allowed) {
+          clearAdminCache(queryClient);
+          await supabase.auth.signOut().catch(() => {});
+          setNote(ADMIN_DENIED_MESSAGE);
+          return;
+        }
+      }
       await navigate({ to: "/admin" });
     } catch (e) {
       setNote(

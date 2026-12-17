@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   contactInquirySchema,
+  durationDaysSchema,
+  eventDateSchema,
   quoteInquirySchema,
   contentSchemas,
+  indianMobileSchema,
   settingsSchema,
   getMapSrc,
 } from "./studio-schemas";
-import { groupFor, calculateQuote } from "./quote";
+import { groupFor, calculateQuote, getPackageIncludedDays } from "./quote";
 describe("Saved studio inquiries", () => {
   it("validates contact details before storage", () => {
     expect(
@@ -23,6 +26,65 @@ describe("Saved studio inquiries", () => {
     expect(
       quoteInquirySchema.safeParse({ category: "Wedding Photography", packageTier: "Premium" })
         .success,
+    ).toBe(false);
+  });
+  it("defaults package includedDays to 1, reads non-Wedding feature day count, and enforces add-on rules", () => {
+    const parsed = contentSchemas.packages.safeParse({
+      id: "p",
+      group: "Wedding",
+      tier: "Basic",
+      price: 50000,
+      description: "Test",
+      features: [],
+      active: true,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.includedDays).toBe(1);
+      expect(parsed.data.includedAddOns).toEqual([]);
+    }
+    expect(
+      getPackageIncludedDays({
+        id: "custom-event-1",
+        group: "Events",
+        tier: "Gold",
+        features: ["2 photographers", "2 days full event coverage"],
+      }),
+    ).toBe(2);
+    expect(
+      getPackageIncludedDays({
+        id: "custom-event-2",
+        group: "Events",
+        tier: "Silver",
+        features: ["4 hours coverage"],
+      }),
+    ).toBe(1);
+    expect(
+      contentSchemas.addOns.safeParse({
+        id: "a1",
+        name: "Drone",
+        price: 10000,
+        description: "abc",
+        active: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      contentSchemas.addOns.safeParse({
+        id: "a1",
+        name: "Dr",
+        price: 10000,
+        description: "Valid description",
+        active: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      contentSchemas.addOns.safeParse({
+        id: "a1",
+        name: "Drone",
+        price: 0,
+        description: "Valid description",
+        active: true,
+      }).success,
     ).toBe(false);
   });
   it("rejects invalid package prices", () => {
@@ -56,6 +118,49 @@ describe("Saved studio inquiries", () => {
     };
     expect(quoteInquirySchema.safeParse(validQuote).success).toBe(true);
   });
+  it("rejects empty and past event dates with friendly messages", () => {
+    const emptyRes = eventDateSchema.safeParse("");
+    expect(emptyRes.success).toBe(false);
+    if (!emptyRes.success) {
+      expect(emptyRes.error.issues[0]?.message).toBe("Please choose your event date");
+    }
+    const pastRes = eventDateSchema.safeParse("2020-01-01");
+    expect(pastRes.success).toBe(false);
+    if (!pastRes.success) {
+      expect(pastRes.error.issues[0]?.message).toBe("Event date cannot be in the past");
+    }
+  });
+  it("validates durationDays with custom friendly messages", () => {
+    const nanRes = durationDaysSchema.safeParse(Number.NaN);
+    expect(nanRes.success).toBe(false);
+    if (!nanRes.success)
+      expect(nanRes.error.issues[0]?.message).toBe("Please enter the number of days");
+
+    const minRes = durationDaysSchema.safeParse(0);
+    expect(minRes.success).toBe(false);
+    if (!minRes.success)
+      expect(minRes.error.issues[0]?.message).toBe("Duration must be at least 1 day");
+
+    const maxRes = durationDaysSchema.safeParse(11);
+    expect(maxRes.success).toBe(false);
+    if (!maxRes.success)
+      expect(maxRes.error.issues[0]?.message).toBe("Duration can be up to 10 days");
+  });
+  it("validates Indian mobile numbers and strips +91/91 prefixes and spaces", () => {
+    expect(indianMobileSchema.safeParse("1111111111").success).toBe(false);
+    expect(indianMobileSchema.safeParse("5876543210").success).toBe(false);
+    const bad = indianMobileSchema.safeParse("1111111111");
+    if (!bad.success) {
+      expect(bad.error.issues[0]?.message).toBe("Enter a valid 10-digit mobile number");
+    }
+    const withCode = indianMobileSchema.safeParse("+91 98765 43210");
+    expect(withCode.success).toBe(true);
+    if (withCode.success) expect(withCode.data).toBe("9876543210");
+
+    const with91 = indianMobileSchema.safeParse("91 8765432109");
+    expect(with91.success).toBe(true);
+    if (with91.success) expect(with91.data).toBe("8765432109");
+  });
   it("rejects past event dates for quote inquiries", () => {
     const quote = {
       category: "Wedding Photography",
@@ -85,22 +190,39 @@ describe("Saved studio inquiries", () => {
     ).toBe(180000);
   });
 
-  it("validates settingsSchema with optional mapEmbed", () => {
+  it("validates settingsSchema rules, strips social tracking params, and rejects invalid URLs", () => {
     const valid = {
       name: "Kahani Studio",
       logoUrl: "",
+      foundedCity: "Bhadgaon",
+      foundedYear: "2014",
       phone: "+91 86004 54430",
       whatsapp: "918600454430",
       email: "info@kahanistudio.in",
       address: "14 Linking Road, Bandra, Mumbai",
-      instagram: "https://instagram.com/kahani",
-      youtube: "https://youtube.com/kahani",
+      instagram: "https://www.instagram.com/kahani_photography_/?bqrl=123&igsh=abc&utm_source=ig",
+      youtube: "https://youtube.com/@kahanistudio?si=xyz",
       mapEmbed: '<iframe src="https://www.google.com/maps/embed?pb=123"></iframe>',
     };
-    expect(settingsSchema.safeParse(valid).success).toBe(true);
+    const parsed = settingsSchema.safeParse(valid);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.instagram).toBe("https://www.instagram.com/kahani_photography_/");
+      expect(parsed.data.youtube).toBe("https://youtube.com/@kahanistudio");
+    }
     // mapEmbed omitted is also valid
     const { mapEmbed: _, ...withoutMap } = valid;
     expect(settingsSchema.safeParse(withoutMap).success).toBe(true);
+
+    // Rejects short address, non-www instagram host, bad whatsapp format, share map link
+    expect(settingsSchema.safeParse({ ...valid, address: "Short" }).success).toBe(false);
+    expect(
+      settingsSchema.safeParse({ ...valid, instagram: "https://instagram.com/kahani" }).success,
+    ).toBe(false);
+    expect(settingsSchema.safeParse({ ...valid, whatsapp: "8600454430" }).success).toBe(false);
+    expect(
+      settingsSchema.safeParse({ ...valid, mapEmbed: "https://maps.app.goo.gl/abcdef123" }).success,
+    ).toBe(false);
   });
 
   it("extracts and validates google map embed URLs correctly with getMapSrc", () => {

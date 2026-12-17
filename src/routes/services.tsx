@@ -3,8 +3,8 @@ import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/site/PageHeader";
 import { Reveal } from "@/components/site/Reveal";
 import { CtaBand } from "@/components/site/CtaBand";
+import { StudioPicture } from "@/components/site/StudioPicture";
 import { useStudioContent } from "@/lib/studio-content";
-import { images } from "@/lib/images";
 import { btn } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -143,7 +143,7 @@ function Services() {
             >
               <Reveal className={cn("lg:col-span-6", i % 2 && "lg:order-2 lg:col-start-7")}>
                 <div className="img-zoom overflow-hidden rounded-xs border border-border/40 shadow-sm">
-                  <img
+                  <StudioPicture
                     src={c.image}
                     alt={c.name}
                     loading="lazy"
