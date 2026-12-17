@@ -19,8 +19,7 @@ export const studio = {
   hours: "Mon – Sat, 10am – 7pm",
   social: {
     instagram: "https://www.instagram.com/kahani_photography_/",
-    // TODO: Confirm correct YouTube channel with client
-    youtube: "https://youtube.com/@newbhagvabandbhadagaon",
+    youtube: "https://www.youtube.com/@newbhagvabandbhadagaon",
     facebook: "",
   },
   instagramHandle: "@kahani_photography_",

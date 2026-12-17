@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/site/PageHeader";
@@ -14,6 +14,9 @@ import { contactInquirySchema, firstZodErrors, getMapSrc } from "@/lib/studio-sc
 import type { z } from "zod";
 
 export const Route = createFileRoute("/contact")({
+  validateSearch: (s: Record<string, unknown>): { category?: string | undefined } => ({
+    category: typeof s["category"] === "string" ? s["category"] : undefined,
+  }),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -40,11 +43,21 @@ type Form = z.input<typeof contactInquirySchema>;
 function Contact() {
   const studio = useStudio();
   const { categories } = useStudioContent();
+  const search = useSearch({ strict: false }) as { category?: string };
+  const initialCategory = search.category
+    ? (categories.find((c) => c.name === search.category)?.name ?? "")
+    : "";
   const mapLocation = getStudioMapQuery(studio);
   const mapSrc =
     (studio.mapEmbed && getMapSrc(studio.mapEmbed)) ||
     `https://maps.google.com/maps?q=${encodeURIComponent(mapLocation)}&z=15&output=embed`;
-  const [f, setF] = useState<Form>({ name: "", phone: "", email: "", category: "", message: "" });
+  const [f, setF] = useState<Form>({
+    name: "",
+    phone: "",
+    email: "",
+    category: initialCategory,
+    message: "",
+  });
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
