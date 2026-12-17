@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Copy, Eye, Mail, MessageCircle, Phone, Search, Trash2 } from "lucide-react";
+import { Copy, Eye, Mail, Phone, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAdmin } from "@/components/admin/store";
+import { WhatsAppIcon } from "@/components/admin/WhatsAppIcon";
 import { aField, Badge, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
 import { waLink } from "@/config/studio";
 import { formatEventDate, shortId } from "@/lib/utils";
@@ -198,7 +199,7 @@ function Page() {
                     className="inline-block rounded-xs p-2 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                     title="Open WhatsApp Chat"
                   >
-                    <MessageCircle size={15} />
+                    <WhatsAppIcon size={15} />
                   </a>
                 )}
                 <button
@@ -300,7 +301,7 @@ function Page() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
                   >
-                    <MessageCircle size={14} />
+                    <WhatsAppIcon size={15} />
                     <span>WhatsApp Chat</span>
                   </a>
                 )}

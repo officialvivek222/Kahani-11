@@ -1,20 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  Copy,
-  Edit3,
-  History,
-  Mail,
-  MessageCircle,
-  Printer,
-  Save,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { Copy, Edit3, History, Mail, Printer, Save, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { cn, formatEventDate, shortId } from "@/lib/utils";
 import { todayIsoDate } from "@/lib/studio-schemas";
 import { useAdmin } from "@/components/admin/store";
+import { WhatsAppIcon } from "@/components/admin/WhatsAppIcon";
 import { aBtn, aField, Badge, Card, Modal, PageTitle, Table, Td } from "@/components/admin/ui";
 import {
   formatINR,
@@ -751,7 +742,7 @@ function Page() {
                   className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
                   title="Save quotation and open WhatsApp Click-to-Chat"
                 >
-                  <MessageCircle size={15} />
+                  <WhatsAppIcon size={16} />
                   <span>Send Final Quotation on WhatsApp</span>
                 </button>
 
