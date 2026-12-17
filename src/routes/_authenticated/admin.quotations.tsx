@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/admin/quotations")({
 
 const statuses: QuotationStatus[] = ["Pending", "Sent", "Accepted", "Declined"];
 
-function formatQuotationMessage(q: Quotation, finalAmount: number, notes?: string): string {
+function formatQuotationMessage(q: Quotation, finalAmount: number): string {
   const base = q.basePrice ?? q.estimate;
   const extras = q.additionalServicesPrice ?? 0;
   const discount = q.discount ?? 0;
@@ -64,10 +64,6 @@ function formatQuotationMessage(q: Quotation, finalAmount: number, notes?: strin
   msg += `─────────────────────────\n`;
   msg += `⭐ *Final Approved Quotation: ${formatINR(finalAmount)}*\n`;
   msg += `─────────────────────────\n\n`;
-
-  if (notes) {
-    msg += `📝 *Notes & Inclusions:*\n${notes}\n\n`;
-  }
 
   msg += `We would be honored to capture your timeless story. Please reply to this message to confirm your booking dates or discuss any customizations.\n\n`;
   msg += `Warm regards,\n`;
@@ -206,6 +202,7 @@ function Page() {
     const updatedQuote: Quotation = {
       ...selectedQuote,
       status,
+      originalEstimate: selectedQuote.originalEstimate ?? selectedQuote.estimate,
       basePrice,
       additionalServicesPrice: extrasPrice,
       discount,
@@ -239,7 +236,7 @@ function Page() {
     // Save quotation with status 'Sent' before opening WhatsApp
     await handleSaveAdjustments("Sent");
 
-    const message = formatQuotationMessage(selectedQuote, effectiveFinalAmount, internalNotes);
+    const message = formatQuotationMessage(selectedQuote, effectiveFinalAmount);
     const link = waLink(message, phoneToUse);
 
     // Open WhatsApp Click-to-Chat in new tab (admin manually hits send)
@@ -249,7 +246,7 @@ function Page() {
 
   const handleCopyQuotation = () => {
     if (!selectedQuote) return;
-    const message = formatQuotationMessage(selectedQuote, effectiveFinalAmount, internalNotes);
+    const message = formatQuotationMessage(selectedQuote, effectiveFinalAmount);
     void navigator.clipboard.writeText(message);
     toast.success("Quotation text copied to clipboard!");
   };
@@ -262,9 +259,7 @@ function Page() {
     const subject = encodeURIComponent(
       `${studio.name} — Official Quotation for your ${selectedQuote.category || selectedQuote.packageName} Photography`,
     );
-    const body = encodeURIComponent(
-      formatQuotationMessage(selectedQuote, effectiveFinalAmount, internalNotes),
-    );
+    const body = encodeURIComponent(formatQuotationMessage(selectedQuote, effectiveFinalAmount));
     window.location.href = `mailto:${selectedQuote.email}?subject=${subject}&body=${body}`;
   };
 
@@ -352,7 +347,9 @@ function Page() {
           </tr>
         ) : (
           filtered.map((q) => {
-            const hasAdjustment = q.finalQuotation !== undefined && q.finalQuotation !== q.estimate;
+            const originalWebsiteEstimate = q.originalEstimate ?? q.estimate;
+            const hasAdjustment =
+              q.finalQuotation !== undefined && q.finalQuotation !== originalWebsiteEstimate;
             const isEventPassed =
               /^\d{4}-\d{2}-\d{2}$/.test(q.eventDate) &&
               q.eventDate < todayIsoDate() &&
@@ -389,7 +386,9 @@ function Page() {
                     </p>
                   )}
                 </Td>
-                <Td className="text-xs text-muted-foreground">{formatINR(q.estimate)}</Td>
+                <Td className="text-xs text-muted-foreground">
+                  {formatINR(originalWebsiteEstimate)}
+                </Td>
                 <Td className="text-xs font-semibold">
                   <span className={hasAdjustment ? "text-bronze font-bold" : "text-foreground"}>
                     {formatINR(q.finalQuotation ?? q.estimate)}
@@ -516,7 +515,7 @@ function Page() {
                   Original Website Estimate
                 </p>
                 <p className="mt-1 text-xl font-bold text-muted-foreground">
-                  {formatINR(selectedQuote.estimate)}
+                  {formatINR(selectedQuote.originalEstimate ?? selectedQuote.estimate)}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   Calculated automatically from public packages & add-ons

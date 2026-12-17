@@ -7,6 +7,9 @@ import {
   getPackageIncludedAddOns,
   getPackageIncludedDays,
   groupFor,
+  mapQuotationRow,
+  mergeQuotationSave,
+  omitQuotationUiFields,
 } from "./quote";
 import {
   cleanSocialUrl,
@@ -215,5 +218,68 @@ describe("waLink and WhatsApp number helpers", () => {
     expect(
       getStudioMapQuery({ ...studio, address: "Main Road, Bhadgaon 424105", city: "Bhadgaon" }),
     ).toBe("Main Road, Bhadgaon 424105");
+  });
+});
+
+describe("admin quotation save & row mapping helpers", () => {
+  it("strips UI-only fields and preserves originalEstimate and addOns array across saves", () => {
+    const dbAddOns = [{ name: "Drone Photography", price: 18000 }];
+    const initialDbData = {
+      name: "Asha",
+      mobile: "9876543210",
+      category: "Wedding Photography",
+      packageTier: "Premium",
+      packagePrice: 162000,
+      addOns: dbAddOns,
+      durationDays: 2,
+      eventDate: "2027-03-15",
+    };
+
+    const stripped = omitQuotationUiFields({
+      id: "q-123",
+      customer: "Asha",
+      packageName: "Wedding Photography · Premium",
+      addOns: "Drone Photography",
+      addOnsList: dbAddOns,
+      createdAt: "2026-12-01T00:00:00Z",
+      finalQuotation: 190000,
+      internalNotes: "VIP client",
+    });
+    expect(stripped).toEqual({ finalQuotation: 190000, internalNotes: "VIP client" });
+
+    // First save stores existing estimate (180000) in originalEstimate and keeps dbAddOns
+    const first = mergeQuotationSave(
+      initialDbData,
+      180000,
+      { addOns: "Overwritten string", finalQuotation: 190000, originalEstimate: 999 },
+      "Sent",
+    );
+    expect(first.estimate).toBe(190000);
+    expect(first.data["originalEstimate"]).toBe(180000);
+    expect(first.data["addOns"]).toEqual(dbAddOns);
+
+    // Second save keeps originalEstimate (180000) unchanged even though row estimate is now 190000
+    const second = mergeQuotationSave(
+      first.data,
+      first.estimate,
+      { finalQuotation: 175000 },
+      "Sent",
+    );
+    expect(second.estimate).toBe(175000);
+    expect(second.data["originalEstimate"]).toBe(180000);
+    expect(second.data["addOns"]).toEqual(dbAddOns);
+
+    // UI mapping exposes originalEstimate separately and still displays add-on names
+    const mapped = mapQuotationRow({
+      id: "q-123",
+      estimate: second.estimate,
+      status: "Sent",
+      created_at: "2026-12-01T00:00:00Z",
+      data: second.data,
+    });
+    expect(mapped.originalEstimate).toBe(180000);
+    expect(mapped.finalQuotation).toBe(175000);
+    expect(mapped.addOns).toBe("Drone Photography");
+    expect(mapped.addOnsList).toEqual(dbAddOns);
   });
 });

@@ -1,5 +1,6 @@
 import { formatINR, studio } from "@/config/studio";
 import { formatEventDate } from "@/lib/utils";
+import type { Quotation, QuotationRevision } from "@/types";
 
 export { formatEventDate };
 
@@ -144,4 +145,116 @@ export function buildWhatsAppMessage(q: QuoteInput) {
     `*Estimated total:* ${formatINR(c.total)} (estimate, subject to studio confirmation)`,
   ];
   return lines.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
+}
+
+const QUOTATION_UI_ONLY_KEYS = new Set([
+  "addOns",
+  "addOnsList",
+  "customer",
+  "packageName",
+  "createdAt",
+  "id",
+]);
+
+/** Strips UI-only display fields before persisting a quotation payload. */
+export function omitQuotationUiFields(item: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (!QUOTATION_UI_ONLY_KEYS.has(k)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** Merges admin quotation edits onto stored quote_submissions data while preserving originalEstimate and addOns. */
+export function mergeQuotationSave(
+  prevData: Record<string, unknown>,
+  existingEstimate: number,
+  incoming: Record<string, unknown>,
+  status: string,
+): { data: Record<string, unknown>; estimate: number } {
+  const originalEstimate =
+    typeof prevData["originalEstimate"] === "number"
+      ? (prevData["originalEstimate"] as number)
+      : existingEstimate;
+  const cleanedIncoming = omitQuotationUiFields(incoming);
+  const updatedData: Record<string, unknown> = {
+    ...prevData,
+    ...cleanedIncoming,
+    originalEstimate,
+    status,
+  };
+  if ("addOns" in prevData) {
+    updatedData["addOns"] = prevData["addOns"];
+  }
+  const finalEstimate =
+    typeof incoming["finalQuotation"] === "number"
+      ? Math.round(incoming["finalQuotation"] as number)
+      : typeof incoming["estimate"] === "number"
+        ? Math.round(incoming["estimate"] as number)
+        : existingEstimate;
+  return { data: updatedData, estimate: finalEstimate };
+}
+
+/** Maps a raw quote_submissions database row into the UI Quotation shape. */
+export function mapQuotationRow(row: {
+  id: string;
+  estimate: number;
+  status: string;
+  created_at: string;
+  data: unknown;
+}): Quotation {
+  const q = (row.data as Record<string, unknown>) || {};
+  const addOns = Array.isArray(q["addOns"])
+    ? (q["addOns"] as Array<{ name: string; price?: number }>)
+    : [];
+  const addOnsText = addOns.map((a) => a.name).join(", ");
+  const basePrice =
+    typeof q["basePrice"] === "number"
+      ? (q["basePrice"] as number)
+      : typeof q["packagePrice"] === "number"
+        ? (q["packagePrice"] as number)
+        : 0;
+  const additionalServicesPrice =
+    typeof q["additionalServicesPrice"] === "number"
+      ? (q["additionalServicesPrice"] as number)
+      : addOns.reduce((acc, a) => acc + (a.price || 0), 0);
+  const discount = typeof q["discount"] === "number" ? (q["discount"] as number) : 0;
+  const extraCharges = typeof q["extraCharges"] === "number" ? (q["extraCharges"] as number) : 0;
+  const originalEstimate =
+    typeof q["originalEstimate"] === "number" ? (q["originalEstimate"] as number) : row.estimate;
+  const finalQuotation =
+    typeof q["finalQuotation"] === "number" ? (q["finalQuotation"] as number) : row.estimate;
+  const category = (q["category"] as string) || "Custom";
+  const packageTier = (q["packageTier"] as string) || "Standard";
+
+  return {
+    id: row.id,
+    customer: (q["name"] as string) || "Guest",
+    phone: (q["mobile"] as string) || (q["phone"] as string) || "",
+    whatsapp: (q["whatsapp"] as string) || (q["mobile"] as string) || (q["phone"] as string) || "",
+    email: (q["email"] as string) || "",
+    location: (q["location"] as string) || "Studio / On-location",
+    notes: (q["notes"] as string) || "",
+    addOns: addOnsText,
+    addOnsList: addOns.map((a) => ({ name: a.name, price: a.price || 0 })),
+    durationDays: (q["durationDays"] as number) || 1,
+    includedDays: typeof q["includedDays"] === "number" ? (q["includedDays"] as number) : undefined,
+    packageName: `${category} · ${packageTier}`,
+    category,
+    packageTier,
+    estimate: row.estimate,
+    originalEstimate,
+    basePrice,
+    additionalServicesPrice,
+    discount,
+    extraCharges,
+    finalQuotation,
+    internalNotes: (q["internalNotes"] as string) || "",
+    history: Array.isArray(q["history"]) ? (q["history"] as QuotationRevision[]) : [],
+    eventDate: (q["eventDate"] as string) || "—",
+    status: (row.status || "Pending") as Quotation["status"],
+    createdAt: row.created_at,
+  };
 }

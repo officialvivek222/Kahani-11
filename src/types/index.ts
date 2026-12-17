@@ -83,6 +83,7 @@ export interface Quotation {
   phone: string;
   packageName: string;
   estimate: number;
+  originalEstimate?: number;
   eventDate: string;
   status: QuotationStatus;
   email?: string;

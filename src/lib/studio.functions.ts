@@ -1,4 +1,5 @@
 import { publicSupabase, supabase } from "@/integrations/supabase/studioClient";
+import { mergeQuotationSave } from "@/lib/quote";
 import {
   contentSchemas,
   settingsSchema,
@@ -95,17 +96,12 @@ export async function saveAdminContent(input: {
             ) ?? rawStatus)
           : rawStatus;
       const status = quotationStatuses.parse(normalizedStatus);
-      const updatedData: Record<string, unknown> = {
-        ...prevData,
-        ...incoming,
+      const { data: updatedData, estimate: finalEstimate } = mergeQuotationSave(
+        prevData,
+        existing?.estimate ?? 0,
+        incoming,
         status,
-      };
-      const finalEstimate =
-        typeof incoming["finalQuotation"] === "number"
-          ? Math.round(incoming["finalQuotation"] as number)
-          : typeof incoming["estimate"] === "number"
-            ? Math.round(incoming["estimate"] as number)
-            : (existing?.estimate ?? 0);
+      );
       const result = await supabase
         .from("quote_submissions")
         .update({
