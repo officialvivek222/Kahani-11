@@ -35,6 +35,12 @@ const statuses: InquiryStatus[] = [
 
 const digits = (p: string) => p.replace(/\D/g, "");
 
+const categorySubject = (category: string) => {
+  const trimmed = category.trim();
+  if (!trimmed) return "photography";
+  return /photography$/i.test(trimmed) ? trimmed : `${trimmed} photography`;
+};
+
 function Page() {
   const { inquiries } = useAdmin();
   const [filter, setFilter] = useState<"All" | InquiryStatus>("All");
@@ -191,12 +197,12 @@ function Page() {
                   <a
                     aria-label="Contact on WhatsApp"
                     href={waLink(
-                      `Hello ${q.name}! This is Kahani Studio regarding your ${q.category} photography inquiry. How may we assist you with your celebration?`,
+                      `Hello ${q.name}! This is Kahani Studio regarding your ${categorySubject(q.category)} inquiry. How may we assist you with your celebration?`,
                       digits(q.phone),
                     )}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-block rounded-xs p-2 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                    className="inline-flex items-center justify-center align-middle rounded-xs p-2 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                     title="Open WhatsApp Chat"
                   >
                     <WhatsAppIcon size={15} />
@@ -294,7 +300,7 @@ function Page() {
                 {view.phone && (
                   <a
                     href={waLink(
-                      `Hello ${view.name}, this is Kahani Studio regarding your ${view.category} photography inquiry.`,
+                      `Hello ${view.name}, this is Kahani Studio regarding your ${categorySubject(view.category)} inquiry.`,
                       digits(view.phone),
                     )}
                     target="_blank"

@@ -742,7 +742,9 @@ function Page() {
                   className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
                   title="Save quotation and open WhatsApp Click-to-Chat"
                 >
-                  <WhatsAppIcon size={16} />
+                  <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white p-0.5">
+                    <WhatsAppIcon size={16} />
+                  </span>
                   <span>Send Final Quotation on WhatsApp</span>
                 </button>
 
